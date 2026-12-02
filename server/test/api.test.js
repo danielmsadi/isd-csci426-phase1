@@ -12,7 +12,7 @@ delete process.env.ANTHROPIC_API_KEY;
 
 let app;
 before(async () => {
-  await import("../src/db/seed.js");
+  await import("../src/db/demo.js");
   const { createApp } = await import("../src/app.js");
   app = createApp();
 });

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, ClipboardList, DollarSign, Layers, Users } from "lucide-react";
 import { useApi } from "../../lib/useApi";
-import { Badge, Card, Load, PageHeader, Progress, Stat } from "../../components/ui";
+import { Alert, Badge, Card, Load, PageHeader, Progress, Stat } from "../../components/ui";
 import { REQUEST_LABELS, date, money, requestSummary } from "../../lib/format";
 
 export default function AdminDashboard() {
@@ -13,7 +13,16 @@ function View({ d }) {
   const max = Math.max(...d.bySchool.map((s) => s.students), 1);
   return (
     <div className="stack-lg">
-      <PageHeader eyebrow={d.semester?.name} title="Registrar overview" description={`Registration window ${date(d.semester?.registration_start)} – ${date(d.semester?.registration_end)}`} />
+      <PageHeader
+        eyebrow={d.semester?.name}
+        title="Registrar overview"
+        description={d.semester ? `Registration window ${date(d.semester.registration_start)} – ${date(d.semester.registration_end)}` : "No current semester yet."}
+      />
+      {!d.semester && (
+        <Alert tone="info" title="Get the portal ready" action={<Link className="btn btn-sm btn-primary" to="/admin/settings">Open settings</Link>}>
+          Create the first semester, add instructors, then open sections and create student accounts.
+        </Alert>
+      )}
       <div className="stats">
         <Stat icon={Users} label="Active students" value={d.counts.students} tone="brand" />
         <Stat icon={Layers} label="Sections offered" value={d.counts.sections} hint={`${d.counts.registrations} registrations`} tone="purple" />
@@ -34,6 +43,7 @@ function View({ d }) {
         </Card>
         <Card title="Fullest sections" action={<Link to="/admin/sections" className="link-arrow">All sections <ArrowRight size={15} /></Link>}>
           <div className="stack-sm">
+            {d.fullest.length === 0 && <p className="muted">No sections this semester yet.</p>}
             {d.fullest.map((s) => (
               <div key={s.id} className="fill-row">
                 <div className="row-between">
@@ -61,6 +71,7 @@ function View({ d }) {
         </Card>
         <Card title="Latest payments" action={<Link to="/admin/finance" className="link-arrow">Finance <ArrowRight size={15} /></Link>} padded={false}>
           <ul className="list">
+            {d.recentPayments.length === 0 && <li className="muted">No payments recorded yet.</li>}
             {d.recentPayments.map((p) => (
               <li key={p.id}>
                 <div className="grow">

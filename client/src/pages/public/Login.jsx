@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import Logo from "../../components/Logo";
@@ -13,6 +14,9 @@ export default function Login() {
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.get("/auth/setup").then((r) => r.needed && navigate("/setup", { replace: true })).catch(() => {});
+  }, [navigate]);
 
   if (user) return <Navigate to={params.get("next") || `/${user.role}`} replace />;
 

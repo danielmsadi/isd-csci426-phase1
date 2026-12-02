@@ -16,16 +16,32 @@ export default function Sections() {
     const t = setTimeout(() => setQuery(q), 250);
     return () => clearTimeout(t);
   }, [q]);
-  const state = useApi(`/admin/sections?q=${encodeURIComponent(query)}`);
   const lookups = useApi("/admin/lookups");
+  const semesters = lookups.data?.semesters || [];
+  const [semesterId, setSemesterId] = useState("");
+  const activeId = semesterId || semesters.find((s) => s.is_current)?.id || semesters[0]?.id || "";
+  const state = useApi(`/admin/sections?semester=${activeId}&q=${encodeURIComponent(query)}`);
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Sections" description="Current-semester sections: times, rooms, instructors and capacity." actions={<Button icon={Plus} onClick={() => setEditing({})}>New section</Button>} />
-      <div className="search">
-        <Search size={16} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course code, title or instructor" aria-label="Search sections" />
-      </div>
+      <PageHeader
+        title="Sections"
+        description="Class sections per semester: times, rooms, instructors and capacity."
+        actions={activeId ? <Button icon={Plus} onClick={() => setEditing({})}>New section</Button> : null}
+      />
+      {lookups.data && !semesters.length ? (
+        <Empty title="No semesters yet">Create the first semester in <Link to="/admin/settings">Settings</Link>, then add its sections here.</Empty>
+      ) : (
+        <div className="toolbar">
+          <select value={activeId} onChange={(e) => setSemesterId(e.target.value)} aria-label="Semester">
+            {semesters.map((s) => <option key={s.id} value={s.id}>{s.name}{s.is_current ? " (current)" : ""}</option>)}
+          </select>
+          <div className="search grow">
+            <Search size={16} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course code, title or instructor" aria-label="Search sections" />
+          </div>
+        </div>
+      )}
       <Card padded={false}>
         <Load state={state}>
           {(rows) =>
@@ -52,17 +68,19 @@ export default function Sections() {
                 </table>
               </div>
             ) : (
-              <Empty title="No sections found" />
+              <Empty title={query ? "No sections match your search" : "No sections in this semester yet"}>
+                {query ? null : "Use New section to open the first one."}
+              </Empty>
             )
           }
         </Load>
       </Card>
-      <SectionForm section={editing} instructors={lookups.data?.instructors || []} onClose={() => setEditing(null)} onDone={state.reload} />
+      <SectionForm section={editing} semesterId={activeId} instructors={lookups.data?.instructors || []} onClose={() => setEditing(null)} onDone={state.reload} />
     </div>
   );
 }
 
-function SectionForm({ section, instructors, onClose, onDone }) {
+function SectionForm({ section, semesterId, instructors, onClose, onDone }) {
   const notify = useToast();
   const isNew = section && !section.id;
   const [form, setForm] = useState({});
@@ -80,7 +98,7 @@ function SectionForm({ section, instructors, onClose, onDone }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    const body = { ...form, instructorId: form.instructorId ? Number(form.instructorId) : null };
+    const body = { ...form, semesterId: Number(semesterId), instructorId: form.instructorId ? Number(form.instructorId) : null };
     try {
       if (isNew) await api.post("/admin/sections", body);
       else await api.patch(`/admin/sections/${section.id}`, body);

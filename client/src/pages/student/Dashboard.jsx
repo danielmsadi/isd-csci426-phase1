@@ -16,13 +16,15 @@ function View({ student, semester, summary, schedule, finance, announcements, pe
     <div className="stack-lg">
       <div className="welcome">
         <div>
-          <p className="eyebrow">{semester?.name} · {student.program_name}</p>
+          <p className="eyebrow">{semester ? `${semester.name} · ` : ""}{student.program_name}</p>
           <h1>{greeting}, {student.first_name}.</h1>
           <p className="muted">Student ID {student.student_no} · {student.campus} campus</p>
         </div>
-        <Link to="/student/registration" className="btn btn-primary">
-          Register for {semester?.name} <ArrowRight size={16} />
-        </Link>
+        {semester && (
+          <Link to="/student/registration" className="btn btn-primary">
+            Register for {semester.name} <ArrowRight size={16} />
+          </Link>
+        )}
       </div>
 
       {finance.hold && (
@@ -34,13 +36,13 @@ function View({ student, semester, summary, schedule, finance, announcements, pe
       <div className="stats">
         <Stat icon={TrendingUp} label="Cumulative GPA" value={summary.gpa?.toFixed(2) ?? "—"} hint={summary.standing} tone="brand" />
         <Stat icon={GraduationCap} label="Degree progress" value={`${summary.progress}%`} hint={`${summary.earnedCredits} of ${summary.requiredCredits} credits`} tone="success" />
-        <Stat icon={BookOpen} label="Registered credits" value={summary.currentCredits} hint={`${semester?.min_credits}–${semester?.max_credits} allowed`} tone="purple" />
+        <Stat icon={BookOpen} label="Registered credits" value={summary.currentCredits} hint={semester ? `${semester.min_credits}–${semester.max_credits} allowed` : "No active semester"} tone="purple" />
         <Stat icon={CreditCard} label="Balance" value={money(finance.balance)} hint={finance.nextInstallment ? `Next due ${date(finance.nextInstallment.dueDate)}` : "Nothing due"} tone={finance.hold ? "danger" : "warning"} />
       </div>
 
       <div className="grid-main">
         <div className="stack-lg">
-          <Card title={`My ${semester?.name} courses`} action={<Link to="/student/schedule" className="link-arrow">Weekly view <ArrowRight size={15} /></Link>} padded={false}>
+          <Card title={semester ? `My ${semester.name} courses` : "My courses"} action={<Link to="/student/schedule" className="link-arrow">Weekly view <ArrowRight size={15} /></Link>} padded={false}>
             {schedule.length ? (
               <ul className="list">
                 {schedule.map((c) => (
@@ -82,7 +84,7 @@ function View({ student, semester, summary, schedule, finance, announcements, pe
             <Link to="/student/advisor" className="btn btn-gold">Ask the advisor <ArrowRight size={16} /></Link>
           </div>
 
-          <Card title="Important dates">
+          {semester && <Card title="Important dates">
             <ul className="timeline">
               {[
                 ["Registration closes", semester?.registration_end],
@@ -94,9 +96,9 @@ function View({ student, semester, summary, schedule, finance, announcements, pe
               ))}
             </ul>
             {pendingRequests > 0 && <p className="small muted">You have {pendingRequests} pending request{pendingRequests > 1 ? "s" : ""}.</p>}
-          </Card>
+          </Card>}
 
-          <Card title="Announcements" action={<Megaphone size={18} className="muted" />} padded={false}>
+          {announcements.length > 0 && <Card title="Announcements" action={<Megaphone size={18} className="muted" />} padded={false}>
             <ul className="list">
               {announcements.map((a) => (
                 <li key={a.id} className="announcement">
@@ -108,7 +110,7 @@ function View({ student, semester, summary, schedule, finance, announcements, pe
                 </li>
               ))}
             </ul>
-          </Card>
+          </Card>}
         </div>
       </div>
     </div>

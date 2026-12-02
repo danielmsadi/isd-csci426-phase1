@@ -19,7 +19,16 @@ export default function Registration() {
 
   return (
     <Load state={state} label="Loading course offerings…">
-      {(d) => <View data={d} reload={state.reload} {...{ scope, setScope, q, setQ }} />}
+      {(d) =>
+        d.semester ? (
+          <View data={d} reload={state.reload} {...{ scope, setScope, q, setQ }} />
+        ) : (
+          <div className="stack-lg">
+            <PageHeader title="Registration" />
+            <Empty title="Registration is not open yet">The registrar has not published the next semester. You will be able to register here once it opens.</Empty>
+          </div>
+        )
+      }
     </Load>
   );
 }

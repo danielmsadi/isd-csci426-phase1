@@ -22,9 +22,9 @@ router.get("/dashboard", (_req, res) => {
               WHERE s.semester_id = ? AND e.status = 'registered') AS registrations,
             (SELECT COUNT(*) FROM requests WHERE status = 'pending') AS pendingRequests,
             (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE semester_id = ?) AS paymentsThisSemester`,
-    semester?.id,
-    semester?.id,
-    semester?.id,
+    semester?.id ?? null,
+    semester?.id ?? null,
+    semester?.id ?? null,
   );
   const bySchool = all(
     `SELECT sc.short_name AS name, COUNT(st.user_id) AS students
@@ -37,7 +37,7 @@ router.get("/dashboard", (_req, res) => {
             (SELECT COUNT(*) FROM enrollments e WHERE e.section_id = sec.id AND e.status = 'registered') AS enrolled
        FROM sections sec JOIN courses c ON c.code = sec.course_code
       WHERE sec.semester_id = ? ORDER BY enrolled * 1.0 / sec.capacity DESC LIMIT 6`,
-    semester?.id,
+    semester?.id ?? null,
   );
   const recentRequests = all(
     `SELECT r.*, u.first_name || ' ' || u.last_name AS student_name FROM requests r
@@ -229,6 +229,7 @@ const sectionSelect = `
 
 router.get("/sections", (req, res) => {
   const semesterId = Number(req.query.semester) || currentSemester()?.id;
+  if (!semesterId) return res.json([]);
   const q = String(req.query.q || "");
   res.json(
     all(
@@ -265,7 +266,10 @@ function assertRoomFree(semesterId, data, ignoreId = 0) {
 
 router.post("/sections", (req, res) => {
   const data = parse(sectionSchema, req.body);
-  const semester = currentSemester();
+  const semester = req.body.semesterId
+    ? one("SELECT * FROM semesters WHERE id = ?", Number(req.body.semesterId))
+    : currentSemester();
+  if (!semester) throw badRequest("Create a semester first (Settings → Semesters).");
   if (!one("SELECT 1 FROM courses WHERE code = ?", data.courseCode)) throw notFound("Course");
   if (one("SELECT 1 FROM sections WHERE semester_id = ? AND course_code = ? AND section_no = ?", semester.id, data.courseCode, data.sectionNo))
     throw new HttpError(409, "This section number already exists for the course.");
@@ -318,6 +322,21 @@ router.get("/sections/:id/roster", (req, res) => {
     section.id,
   );
   res.json({ section, roster });
+});
+
+// Registrar adds a student to a section directly, e.g. to record grades from earlier semesters.
+router.post("/sections/:id/students", (req, res) => {
+  const section = one(`${sectionSelect} WHERE sec.id = ?`, req.params.id);
+  if (!section) throw notFound("Section");
+  const { studentNo } = parse(z.object({ studentNo: z.string().trim().min(1, "Enter a student ID.") }), req.body);
+  const student = one("SELECT user_id FROM students WHERE student_no = ?", studentNo);
+  if (!student) throw notFound("Student");
+  const existing = one("SELECT id, status FROM enrollments WHERE student_id = ? AND section_id = ?", student.user_id, section.id);
+  if (existing && existing.status !== "dropped") throw new HttpError(409, "This student is already in the section.");
+  if (section.enrolled >= section.capacity) throw new HttpError(409, "The section is full. Increase its capacity first.");
+  if (existing) run("UPDATE enrollments SET status = 'registered' WHERE id = ?", existing.id);
+  else run("INSERT INTO enrollments (student_id, section_id) VALUES (?, ?)", student.user_id, section.id);
+  res.status(201).json({ ok: true });
 });
 
 const score = z.union([z.coerce.number().min(0).max(100), z.null()]).optional();
@@ -443,30 +462,151 @@ router.post("/payments", (req, res) => {
 
 router.get("/semesters", (_req, res) => res.json(all("SELECT * FROM semesters ORDER BY start_date DESC")));
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-router.put("/semesters/:id", (req, res) => {
-  const semester = one("SELECT * FROM semesters WHERE id = ?", req.params.id);
-  if (!semester) throw notFound("Semester");
-  const d = parse(
-    z.object({
-      registration_start: date, registration_end: date, drop_deadline: date,
-      min_credits: z.coerce.number().int().min(0).max(30), max_credits: z.coerce.number().int().min(1).max(30),
-      installment_1: date, installment_2: date, installment_3: date, installment_4: date,
-    }),
-    req.body,
-  );
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid date.");
+const semesterSchema = z.object({
+  name: z.string().trim().min(3, "Enter a name like Fall 2027.").max(40),
+  start_date: date, end_date: date,
+  registration_start: date, registration_end: date, drop_deadline: date,
+  min_credits: z.coerce.number().int().min(0).max(30), max_credits: z.coerce.number().int().min(1).max(30),
+  installment_1: date, installment_2: date, installment_3: date, installment_4: date,
+});
+
+function checkSemester(d, ignoreId = 0) {
+  if (d.end_date <= d.start_date) throw badRequest("Classes must end after they start.");
   if (d.registration_end <= d.registration_start) throw badRequest("Registration must close after it opens.");
   if (d.drop_deadline < d.registration_start) throw badRequest("The drop deadline must come after registration opens.");
   if (d.min_credits > d.max_credits) throw badRequest("Minimum credits cannot exceed the maximum.");
   if (!(d.installment_1 < d.installment_2 && d.installment_2 < d.installment_3 && d.installment_3 < d.installment_4))
     throw badRequest("Installment due dates must be in order.");
+  if (one("SELECT 1 FROM semesters WHERE name = ? AND id != ?", d.name, ignoreId)) throw new HttpError(409, "A semester with this name already exists.");
+}
+
+const semesterValues = (d) => [
+  d.name, d.start_date, d.end_date, d.registration_start, d.registration_end, d.drop_deadline, d.min_credits, d.max_credits,
+  d.installment_1, d.installment_2, d.installment_3, d.installment_4,
+];
+
+router.post("/semesters", (req, res) => {
+  const d = parse(semesterSchema, req.body);
+  checkSemester(d);
+  const id = transaction(() => {
+    const first = !one("SELECT 1 FROM semesters WHERE is_current = 1");
+    return run(
+      `INSERT INTO semesters (name, start_date, end_date, registration_start, registration_end, drop_deadline, min_credits, max_credits,
+                              installment_1, installment_2, installment_3, installment_4, is_current)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ...semesterValues(d), first ? 1 : 0,
+    ).lastInsertRowid;
+  });
+  res.status(201).json(one("SELECT * FROM semesters WHERE id = ?", id));
+});
+
+router.put("/semesters/:id", (req, res) => {
+  const semester = one("SELECT * FROM semesters WHERE id = ?", req.params.id);
+  if (!semester) throw notFound("Semester");
+  const d = parse(semesterSchema, { ...semester, ...req.body });
+  checkSemester(d, semester.id);
   run(
-    `UPDATE semesters SET registration_start = ?, registration_end = ?, drop_deadline = ?, min_credits = ?, max_credits = ?,
-            installment_1 = ?, installment_2 = ?, installment_3 = ?, installment_4 = ? WHERE id = ?`,
-    d.registration_start, d.registration_end, d.drop_deadline, d.min_credits, d.max_credits,
-    d.installment_1, d.installment_2, d.installment_3, d.installment_4, semester.id,
+    `UPDATE semesters SET name = ?, start_date = ?, end_date = ?, registration_start = ?, registration_end = ?, drop_deadline = ?,
+            min_credits = ?, max_credits = ?, installment_1 = ?, installment_2 = ?, installment_3 = ?, installment_4 = ? WHERE id = ?`,
+    ...semesterValues(d), semester.id,
   );
   res.json(one("SELECT * FROM semesters WHERE id = ?", semester.id));
+});
+
+router.post("/semesters/:id/current", (req, res) => {
+  const semester = one("SELECT * FROM semesters WHERE id = ?", req.params.id);
+  if (!semester) throw notFound("Semester");
+  transaction(() => {
+    run("UPDATE semesters SET is_current = 0");
+    run("UPDATE semesters SET is_current = 1 WHERE id = ?", semester.id);
+  });
+  res.json(one("SELECT * FROM semesters WHERE id = ?", semester.id));
+});
+
+router.delete("/semesters/:id", (req, res) => {
+  const semester = one("SELECT * FROM semesters WHERE id = ?", req.params.id);
+  if (!semester) throw notFound("Semester");
+  const used = one(
+    `SELECT (SELECT COUNT(*) FROM sections WHERE semester_id = ?) + (SELECT COUNT(*) FROM payments WHERE semester_id = ?)
+          + (SELECT COUNT(*) FROM students WHERE admission_semester_id = ?) AS n`,
+    semester.id, semester.id, semester.id,
+  ).n;
+  if (used) throw new HttpError(409, "This semester already has sections, payments or students, so it cannot be deleted.");
+  run("DELETE FROM semesters WHERE id = ?", semester.id);
+  res.status(204).end();
+});
+
+// ───────────── Instructors ─────────────
+
+const instructorSchema = z.object({
+  name: z.string().trim().min(3, "Enter the full name.").max(80),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+  department: z.string().trim().toUpperCase().min(2, "Enter a department code like CSCI.").max(10),
+});
+
+router.get("/instructors", (_req, res) =>
+  res.json(
+    all(
+      `SELECT i.*, (SELECT COUNT(*) FROM sections s WHERE s.instructor_id = i.id) AS sections
+         FROM instructors i ORDER BY i.name`,
+    ),
+  ),
+);
+
+router.post("/instructors", (req, res) => {
+  const d = parse(instructorSchema, req.body);
+  if (one("SELECT 1 FROM instructors WHERE email = ?", d.email)) throw new HttpError(409, "An instructor with this email already exists.");
+  const id = run("INSERT INTO instructors (name, email, department) VALUES (?, ?, ?)", d.name, d.email, d.department).lastInsertRowid;
+  res.status(201).json(one("SELECT * FROM instructors WHERE id = ?", id));
+});
+
+router.patch("/instructors/:id", (req, res) => {
+  const current = one("SELECT * FROM instructors WHERE id = ?", req.params.id);
+  if (!current) throw notFound("Instructor");
+  const d = parse(instructorSchema, { ...current, ...req.body });
+  if (one("SELECT 1 FROM instructors WHERE email = ? AND id != ?", d.email, current.id)) throw new HttpError(409, "An instructor with this email already exists.");
+  run("UPDATE instructors SET name = ?, email = ?, department = ? WHERE id = ?", d.name, d.email, d.department, current.id);
+  res.json(one("SELECT * FROM instructors WHERE id = ?", current.id));
+});
+
+router.delete("/instructors/:id", (req, res) => {
+  if (one("SELECT 1 FROM sections WHERE instructor_id = ?", req.params.id))
+    throw new HttpError(409, "This instructor teaches sections. Reassign them first.");
+  run("DELETE FROM instructors WHERE id = ?", req.params.id);
+  res.status(204).end();
+});
+
+// ───────────── Staff accounts ─────────────
+
+router.get("/staff", (_req, res) =>
+  res.json(all("SELECT id, email, first_name, last_name, created_at FROM users WHERE role = 'admin' ORDER BY created_at")),
+);
+
+router.post("/staff", (req, res) => {
+  const d = parse(
+    z.object({
+      firstName: z.string().trim().min(1).max(60),
+      lastName: z.string().trim().min(1).max(60),
+      email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+    }),
+    req.body,
+  );
+  if (one("SELECT 1 FROM users WHERE email = ?", d.email)) throw new HttpError(409, "An account with this email already exists.");
+  const tempPassword = `Liu-${crypto.randomBytes(4).toString("hex")}1`;
+  const id = run(
+    "INSERT INTO users (email, password_hash, role, first_name, last_name) VALUES (?, ?, 'admin', ?, ?)",
+    d.email, bcrypt.hashSync(tempPassword, 10), d.firstName, d.lastName,
+  ).lastInsertRowid;
+  res.status(201).json({ id: Number(id), email: d.email, tempPassword });
+});
+
+router.delete("/staff/:id", (req, res) => {
+  if (Number(req.params.id) === req.user.id) throw badRequest("You cannot remove your own account.");
+  if (one("SELECT 1 FROM payments WHERE recorded_by = ?", req.params.id) || one("SELECT 1 FROM requests WHERE decided_by = ?", req.params.id))
+    throw new HttpError(409, "This account recorded payments or decisions, so it is kept for the audit trail.");
+  run("DELETE FROM users WHERE id = ? AND role = 'admin'", req.params.id);
+  res.status(204).end();
 });
 
 router.get("/announcements", (_req, res) => res.json(all("SELECT * FROM announcements ORDER BY created_at DESC, id DESC")));

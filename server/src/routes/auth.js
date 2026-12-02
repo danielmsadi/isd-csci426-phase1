@@ -5,6 +5,7 @@ import { z } from "zod";
 import { one, run } from "../db/index.js";
 import { HttpError, parse } from "../lib/http.js";
 import { clearSession, issueSession } from "../middleware/auth.js";
+import { adminExists, createAdmin } from "../db/setup.js";
 
 const router = Router();
 
@@ -29,6 +30,32 @@ router.post("/login", loginLimiter, (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
+export const passwordRule = z
+  .string()
+  .min(8, "Use at least 8 characters.")
+  .regex(/\d/, "Include at least one number.")
+  .regex(/[A-Za-z]/, "Include at least one letter.");
+
+// First-run setup: creates the first administrator, only while none exists.
+router.get("/setup", (_req, res) => res.json({ needed: !adminExists() }));
+
+router.post("/setup", loginLimiter, (req, res) => {
+  if (adminExists()) throw new HttpError(409, "The system is already set up. Please sign in.");
+  const data = parse(
+    z.object({
+      firstName: z.string().trim().min(1, "Enter a first name.").max(60),
+      lastName: z.string().trim().min(1, "Enter a last name.").max(60),
+      email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+      password: passwordRule,
+    }),
+    req.body,
+  );
+  const id = createAdmin(data);
+  const user = one("SELECT * FROM users WHERE id = ?", id);
+  issueSession(res, user);
+  res.status(201).json({ user: publicUser(user) });
+});
+
 router.post("/logout", (_req, res) => {
   clearSession(res);
   res.status(204).end();
@@ -43,7 +70,7 @@ router.post("/password", (req, res) => {
   const { current, next } = parse(
     z.object({
       current: z.string().min(1),
-      next: z.string().min(8, "Use at least 8 characters.").regex(/\d/, "Include at least one number."),
+      next: passwordRule,
     }),
     req.body,
   );

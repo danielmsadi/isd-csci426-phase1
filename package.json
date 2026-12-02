@@ -6,8 +6,8 @@
   "workspaces": ["client", "server"],
   "engines": { "node": ">=22.13" },
   "scripts": {
-    "setup": "npm install && npm run seed",
-    "seed": "npm run seed -w server",
+    "setup": "npm install && npm run db:setup -w server",
+    "demo": "npm run demo -w server",
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
     "start": "npm start -w server",

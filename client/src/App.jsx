@@ -14,6 +14,7 @@ const Courses = lazy(() => import("./pages/public/Courses"));
 const Admissions = lazy(() => import("./pages/public/Admissions"));
 const Tuition = lazy(() => import("./pages/public/Tuition"));
 const About = lazy(() => import("./pages/public/About"));
+const Setup = lazy(() => import("./pages/public/Setup"));
 
 // Student portal
 const StudentDashboard = lazy(() => import("./pages/student/Dashboard"));
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="about" element={<About />} />
           </Route>
           <Route path="login" element={<Login />} />
+          <Route path="setup" element={<Setup />} />
 
           <Route path="student" element={<PortalLayout role="student" />}>
             <Route index element={<StudentDashboard />} />

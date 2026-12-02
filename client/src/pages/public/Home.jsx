@@ -48,7 +48,7 @@ export default function Home() {
             </div>
             <p className="bubble bubble-user">What should I register next semester?</p>
             <p className="bubble bubble-ai">
-              You still need <strong>MATH375</strong> (retake) and <strong>CSCI499</strong>. Section 01 of each fits your schedule with no clashes, 15 credits total.
+              Based on your study plan and completed courses, here are the sections you can take next semester with <strong>no time clashes</strong>.
             </p>
             <small>Plans built from your real transcript and study plan.</small>
           </div>

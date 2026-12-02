@@ -35,7 +35,7 @@ const NAV = {
       ["/admin/requests", "Requests", ClipboardList],
       ["/admin/finance", "Finance", CreditCard],
       ["/admin/announcements", "Announcements", Megaphone],
-      ["/admin/settings", "Semester settings", Settings],
+      ["/admin/settings", "Settings", Settings],
     ] },
   ],
 };
