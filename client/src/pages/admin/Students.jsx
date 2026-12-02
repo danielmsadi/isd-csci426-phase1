@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Copy, Search, UserPlus } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Alert, Avatar, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, useToast } from "../../components/ui";
+import { Alert, Avatar, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader } from "../../components/ui";
 
 const TONE = { active: "success", suspended: "danger", graduated: "info" };
 
@@ -69,7 +69,6 @@ export default function Students() {
 }
 
 function NewStudent({ open, onClose, lookups, onDone }) {
-  const notify = useToast();
   const empty = { firstName: "", lastName: "", programId: "", campus: "Beirut", phone: "", dateOfBirth: "", gender: "", nationality: "Lebanese" };
   const [form, setForm] = useState(empty);
   const [created, setCreated] = useState(null);
@@ -103,7 +102,6 @@ function NewStudent({ open, onClose, lookups, onDone }) {
             <div><dt>Email</dt><dd>{created.email}</dd></div>
             <div><dt>Temporary password</dt><dd className="code">{created.tempPassword}</dd></div>
           </dl>
-          <Button variant="soft" icon={Copy} onClick={() => (navigator.clipboard?.writeText(`${created.email} / ${created.tempPassword}`), notify("Copied."))}>Copy credentials</Button>
         </div>
       ) : (
         <form className="form-grid" onSubmit={submit}>

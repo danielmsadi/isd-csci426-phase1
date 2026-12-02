@@ -84,7 +84,7 @@ export default function PublicLayout() {
           </div>
         </div>
         <div className="container footer-bottom">
-          <span>© {new Date().getFullYear()} LIU · CSCI426 Information System Development project</span>
+          <span>LIU · CSCI426 Information System Development project</span>
           <span>Built with React, Node.js, Express & SQLite</span>
         </div>
       </footer>
