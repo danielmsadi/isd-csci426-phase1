@@ -8,6 +8,7 @@ import { applyAidToCurrentSemester, financeSummary } from "../lib/finance.js";
 import { letterFor, totalScore } from "../lib/grades.js";
 import { HttpError, badRequest, notFound, parse, round2, today } from "../lib/http.js";
 import { withDetails } from "./student.js";
+import { audit } from "../lib/audit.js";
 
 const router = Router();
 
@@ -112,7 +113,7 @@ router.post("/students", (req, res) => {
     const { last } = one("SELECT MAX(student_no) AS last FROM students WHERE student_no LIKE ? AND length(student_no) = 8", `${year}%`);
     const studentNo = last ? String(Number(last) + 1) : `${year}000001`;
     const email = `${studentNo}@students.liu.edu.lb`;
-    const tempPassword = `Liu-${crypto.randomBytes(3).toString("hex")}`;
+    const tempPassword = `Liu-${crypto.randomBytes(5).toString("hex")}`;
     const userId = Number(
       run(
         "INSERT INTO users (email, password_hash, role, first_name, last_name, phone, must_change_password) VALUES (?, ?, 'student', ?, ?, ?, 1)",
@@ -127,6 +128,7 @@ router.post("/students", (req, res) => {
     );
     return { id: userId, studentNo, email, tempPassword };
   });
+  audit(req, "student.create", result.studentNo, { email: result.email });
   res.status(201).json(result);
 });
 
@@ -156,17 +158,19 @@ router.patch("/students/:id", (req, res) => {
     }
     if (data.aidPercent !== undefined) applyAidToCurrentSemester(id, data.aidPercent);
   });
+  audit(req, "student.update", getStudent(id).student_no, data);
   res.json(getStudent(id));
 });
 
 router.post("/students/:id/reset-password", (req, res) => {
   const id = Number(req.params.id);
   if (!getStudent(id)) throw notFound("Student");
-  const tempPassword = `Liu-${crypto.randomBytes(3).toString("hex")}`;
+  const tempPassword = `Liu-${crypto.randomBytes(5).toString("hex")}`;
   run(
     "UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?",
     bcrypt.hashSync(tempPassword, 10), id,
   );
+  audit(req, "student.reset-password", getStudent(id).student_no);
   res.json({ tempPassword });
 });
 
@@ -348,6 +352,7 @@ router.post("/sections/:id/students", (req, res) => {
     run("UPDATE enrollments SET status = 'registered', credit_rate = ?, aid_percent = ? WHERE id = ?", info.credit_rate, info.aid_percent, existing.id);
   }
   else run("INSERT INTO enrollments (student_id, section_id) VALUES (?, ?)", student.user_id, section.id);
+  audit(req, "section.add-student", `${section.course_code}-${section.section_no}`, { studentNo });
   res.status(201).json({ ok: true });
 });
 
@@ -382,6 +387,7 @@ router.put("/sections/:id/grades", (req, res) => {
       );
     }
   });
+  audit(req, publish ? "grades.publish" : "grades.save", `${section.course_code}-${section.section_no}`, { semesterId: section.semester_id, grades });
   res.json({ message: publish ? "Grades published to students." : "Grades saved as draft." });
 });
 
@@ -428,6 +434,7 @@ router.patch("/requests/:id", (req, res) => {
       status, note || null, req.user.id, JSON.stringify(details), request.id,
     );
   });
+  audit(req, `request.${status}`, request.id, { type: request.type, details });
   res.json(withDetails(one("SELECT * FROM requests WHERE id = ?", request.id)));
 });
 
@@ -468,6 +475,7 @@ router.post("/payments", (req, res) => {
     "INSERT INTO payments (student_id, semester_id, amount, method, reference, receipt_no, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
     student.id, data.semesterId, round2(data.amount), data.method, data.reference, receipt, req.user.id,
   );
+  audit(req, "payment.record", receipt, { studentNo: student.student_no, semesterId: data.semesterId, amount: data.amount, method: data.method });
   res.status(201).json({ receipt, finance: financeSummary(student) });
 });
 
@@ -536,6 +544,7 @@ router.post("/semesters/:id/current", (req, res) => {
     run("UPDATE semesters SET is_current = 0");
     run("UPDATE semesters SET is_current = 1 WHERE id = ?", semester.id);
   });
+  audit(req, "semester.make-current", semester.name);
   res.json(one("SELECT * FROM semesters WHERE id = ?", semester.id));
 });
 
@@ -592,6 +601,21 @@ router.delete("/instructors/:id", (req, res) => {
   res.status(204).end();
 });
 
+// ───────────── Audit trail ─────────────
+
+router.get("/audit", (req, res) => {
+  const q = String(req.query.q || "");
+  res.json(
+    all(
+      `SELECT a.*, u.first_name || ' ' || u.last_name AS by_name, u.email AS by_email
+         FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+        WHERE a.action LIKE ? OR a.target LIKE ? OR u.email LIKE ?
+        ORDER BY a.id DESC LIMIT 300`,
+      `%${q}%`, `%${q}%`, `%${q}%`,
+    ),
+  );
+});
+
 // ───────────── Staff accounts ─────────────
 
 router.get("/staff", (_req, res) =>
@@ -613,6 +637,7 @@ router.post("/staff", (req, res) => {
     "INSERT INTO users (email, password_hash, role, first_name, last_name, must_change_password) VALUES (?, ?, 'admin', ?, ?, 1)",
     d.email, bcrypt.hashSync(tempPassword, 10), d.firstName, d.lastName,
   ).lastInsertRowid;
+  audit(req, "staff.create", d.email);
   res.status(201).json({ id: Number(id), email: d.email, tempPassword });
 });
 
@@ -620,7 +645,9 @@ router.delete("/staff/:id", (req, res) => {
   if (Number(req.params.id) === req.user.id) throw badRequest("You cannot remove your own account.");
   if (one("SELECT 1 FROM payments WHERE recorded_by = ?", req.params.id) || one("SELECT 1 FROM requests WHERE decided_by = ?", req.params.id))
     throw new HttpError(409, "This account recorded payments or decisions, so it is kept for the audit trail.");
+  const removed = one("SELECT email FROM users WHERE id = ? AND role = 'admin'", req.params.id);
   run("DELETE FROM users WHERE id = ? AND role = 'admin'", req.params.id);
+  if (removed) audit(req, "staff.remove", removed.email);
   res.status(204).end();
 });
 

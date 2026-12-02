@@ -55,6 +55,7 @@ Other commands:
 npm test           # API and business-rule tests
 npm run build      # build the React app
 npm start          # serve API + built website from one process on :4000
+npm run backup     # write a dated copy of the database to server/data/backups/
 ```
 
 ## Features
@@ -72,7 +73,7 @@ npm start          # serve API + built website from one process on :4000
 - Requests: change of major, course override, financial aid
 - Profile and password change
 
-**Admin portal:** first-run setup, dashboard, students (create, edit, suspend, aid, registration override, reset password), course catalog, sections per semester (rooms clash-checked), gradebook (add students, draft and publish), request approvals, cashier payments, announcements, settings (semesters, instructors, administrator accounts).
+**Admin portal:** first-run setup, dashboard, students (create, edit, suspend, aid, registration override, reset password), course catalog, sections per semester (rooms clash-checked), gradebook (add students, draft and publish), request approvals, cashier payments, announcements, settings (semesters, instructors, administrator accounts, activity log of every grade, payment, decision and account change).
 
 ## Data
 
@@ -102,4 +103,4 @@ The app is one Node process with a SQLite file, so it needs a host with a persis
 
 **Keeping an existing Vercel URL:** `vercel.json` builds the website on Vercel and forwards every `/api` request to the Render service at `https://liu-portal.onrender.com`, so sign-in cookies keep working on the Vercel address. If Render gives the service a different address, change that one line in `vercel.json`.
 
-**Any other server or VPS:** run `npm ci --include=dev && npm run build`, then `npm start` with `NODE_ENV=production`, `JWT_SECRET` and `DATABASE_FILE` set (and optionally `ANTHROPIC_API_KEY`). Back up the database file regularly.
+**Any other server or VPS:** run `npm ci --include=dev && npm run build`, then `npm start` with `NODE_ENV=production`, `JWT_SECRET` and `DATABASE_FILE` set (and optionally `ANTHROPIC_API_KEY`). Schedule `npm run backup` daily (cron or Task Scheduler) and copy the backups off the server.

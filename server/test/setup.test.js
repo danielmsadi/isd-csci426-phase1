@@ -144,3 +144,19 @@ describe("graduation planner", () => {
     }
   });
 });
+
+describe("go-live safeguards", () => {
+  it("slows password guessing on one account without locking out others on the same network", async () => {
+    for (let i = 0; i < 10; i++) await request(app).post("/api/auth/login").send({ email: "reg@liu.edu.lb", password: "wrong" });
+    const blocked = await request(app).post("/api/auth/login").send({ email: "reg@liu.edu.lb", password: "wrong" });
+    assert.equal(blocked.status, 429);
+    const other = await request(app).post("/api/auth/login").send({ email: "someone-else@liu.edu.lb", password: "wrong" });
+    assert.equal(other.status, 401);
+  });
+
+  it("keeps an audit trail of sensitive actions", async () => {
+    const { all } = await import("../src/db/index.js");
+    const actions = new Set(all("SELECT action FROM audit_log").map((r) => r.action));
+    for (const a of ["student.create", "student.update", "section.add-student"]) assert.ok(actions.has(a), a);
+  });
+});

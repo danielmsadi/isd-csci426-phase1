@@ -19,11 +19,13 @@ export default function Settings() {
           { value: "semesters", label: "Semesters" },
           { value: "instructors", label: "Instructors" },
           { value: "staff", label: "Administrators" },
+          { value: "activity", label: "Activity log" },
         ]}
       />
       {tab === "semesters" && <Semesters />}
       {tab === "instructors" && <Instructors />}
       {tab === "staff" && <Staff />}
+      {tab === "activity" && <Activity />}
     </div>
   );
 }
@@ -245,6 +247,51 @@ function InstructorForm({ instructor, onClose, onDone }) {
         </div>
       </form>
     </Modal>
+  );
+}
+
+// ───────────── Activity log ─────────────
+
+const ACTIONS = {
+  "student.create": "Created student", "student.update": "Updated student", "student.reset-password": "Reset student password",
+  "section.add-student": "Added student to section", "grades.save": "Saved grades (draft)", "grades.publish": "Published grades",
+  "request.approved": "Approved request", "request.rejected": "Rejected request", "payment.record": "Recorded payment",
+  "staff.create": "Added administrator", "staff.remove": "Removed administrator", "semester.make-current": "Changed current semester",
+  "enrollment.drop": "Student dropped a course",
+};
+
+function Activity() {
+  const [q, setQ] = useState("");
+  const state = useApi(`/admin/audit?q=${encodeURIComponent(q)}`);
+  return (
+    <Card title="Activity log" subtitle="Who changed grades, payments, accounts and decisions, and when. Entries cannot be edited." padded={false}>
+      <div className="card-body">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by action, student ID, receipt or staff email" aria-label="Filter activity" />
+      </div>
+      <Load state={state}>
+        {(rows) =>
+          rows.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th></tr></thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="nowrap small">{r.created_at.replace("T", " ").slice(0, 16)} UTC</td>
+                      <td className="small">{r.by_name || "System"}</td>
+                      <td>{ACTIONS[r.action] || r.action}</td>
+                      <td className="code">{r.target}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty title="No activity yet">Actions such as publishing grades or recording payments appear here.</Empty>
+          )
+        }
+      </Load>
+    </Card>
   );
 }
 

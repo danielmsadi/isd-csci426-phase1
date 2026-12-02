@@ -7,7 +7,15 @@ import { parse } from "../lib/http.js";
 import { advisorReply, aiEnabled, buildContext } from "../services/advisor.js";
 
 const router = Router();
-const limiter = rateLimit({ windowMs: 60 * 1000, limit: 15, standardHeaders: true, legacyHeaders: false });
+// Per student, not per IP: many students share a campus network.
+const limiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `student-${req.user.id}`,
+  message: { message: "You're sending messages too quickly. Wait a minute and try again." },
+});
 
 const historyOf = (id) =>
   all("SELECT id, role, content, source, created_at FROM advisor_messages WHERE student_id = ? ORDER BY id", id);
