@@ -458,13 +458,6 @@ code, .code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 .auth-panel { padding: 32px clamp(20px, 6vw, 72px); display: flex; flex-direction: column; }
 .auth-form { width: min(420px, 100%); margin: auto; display: grid; gap: 16px; padding: 24px 0; }
 .auth-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--brand-soft); color: var(--brand); }
-.demo-box { display: grid; gap: 8px; margin-top: 8px; padding-top: 18px; border-top: 1px dashed var(--border-2); }
-.demo-account { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 14px; border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; color: var(--text); transition: border-color 0.15s, background 0.15s; }
-.demo-account:hover { border-color: var(--brand); background: var(--brand-soft); }
-.demo-account svg { color: var(--brand); flex: none; }
-.demo-account span { display: grid; flex: 1; font-size: 0.88rem; }
-.demo-account small { color: var(--muted); }
-.demo-account code { font-size: 0.72rem; color: var(--muted); }
 
 /* ==========================================================================
    Portal

@@ -75,7 +75,7 @@ function Chat({ data, reload, setData }) {
             <span className="chat-avatar"><Sparkles size={18} /></span>
             <div>
               <h1>AI Academic Advisor</h1>
-              <p className="muted small">{data.aiEnabled ? "Powered by Claude · reads your live record" : "Rules mode · add an API key to enable Claude"}</p>
+              <p className="muted small">Personalized to your academic record</p>
             </div>
           </div>
           {data.messages.length > 0 && <Button variant="ghost" size="sm" icon={RotateCcw} onClick={clear}>New chat</Button>}

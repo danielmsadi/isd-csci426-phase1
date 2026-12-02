@@ -19,10 +19,6 @@ export default function About() {
             LIU offers undergraduate, graduate and teaching-diploma programs through five schools. Students follow clear study plans,
             learn from experienced faculty and manage their studies online, from registration to graduation.
           </p>
-          <p className="muted">
-            This website and portal are part of a CSCI426 Information System Development project. Academic data comes from published
-            program documents; student records in the demo are generated.
-          </p>
         </div>
         <div className="split-media" style={{ backgroundImage: `url(${photos.lab})` }} />
       </section>

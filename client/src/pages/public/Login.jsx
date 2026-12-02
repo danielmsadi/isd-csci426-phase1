@@ -1,16 +1,10 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, GraduationCap, LockKeyhole, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowLeft, LockKeyhole } from "lucide-react";
 import Logo from "../../components/Logo";
 import { Alert, Button, Field } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { photos } from "../../content/site";
-
-const DEMO = [
-  { label: "Student", hint: "Karim · Computer Science", email: "student@liu.edu.lb", password: "Student@1234", icon: GraduationCap },
-  { label: "Student with hold", hint: "Maya · overdue balance", email: "maya@liu.edu.lb", password: "Student@1234", icon: Wallet },
-  { label: "Administrator", hint: "Registrar office", email: "admin@liu.edu.lb", password: "Admin@1234", icon: ShieldCheck },
-];
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -22,12 +16,12 @@ export default function Login() {
 
   if (user) return <Navigate to={params.get("next") || `/${user.role}`} replace />;
 
-  const submit = async (e, creds = form) => {
+  const submit = async (e) => {
     e?.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const u = await login(creds.email, creds.password);
+      const u = await login(form.email, form.password);
       const next = params.get("next");
       navigate(next && next.startsWith(`/${u.role}`) ? next : `/${u.role}`);
     } catch (err) {
@@ -62,19 +56,6 @@ export default function Login() {
             </Field>
             <Button type="submit" size="lg" loading={busy} className="btn-block">Sign in</Button>
           </form>
-          <div className="demo-box">
-            <p className="small muted">Demo accounts (one click)</p>
-            {DEMO.map((d) => (
-              <button key={d.email} className="demo-account" onClick={() => submit(null, d)} disabled={busy}>
-                <d.icon size={18} />
-                <span>
-                  <strong>{d.label}</strong>
-                  <small>{d.hint}</small>
-                </span>
-                <code>{d.email}</code>
-              </button>
-            ))}
-          </div>
         </div>
       </div>
     </div>

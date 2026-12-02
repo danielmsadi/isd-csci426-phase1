@@ -84,8 +84,8 @@ export default function PublicLayout() {
           </div>
         </div>
         <div className="container footer-bottom">
-          <span>LIU · CSCI426 Information System Development project</span>
-          <span>Built with React, Node.js, Express & SQLite</span>
+          <span>Lebanese International University</span>
+          <span>Beirut · Bekaa · South · North · Mount Lebanon</span>
         </div>
       </footer>
     </div>
