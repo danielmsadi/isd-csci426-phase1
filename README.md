@@ -94,4 +94,8 @@ See **[docs/architecture.md](docs/architecture.md)** for the architecture, the d
 
 ## Deploying
 
-The app is one Node process with a SQLite file, so it fits hosts with a persistent disk (Render, Railway, Fly.io or a VPS): run `npm run setup && npm run build`, then `npm start` with `NODE_ENV=production`, `JWT_SECRET` (and optionally `ANTHROPIC_API_KEY`) set, and open `/setup` once to create the first administrator. Back up the `server/data/` folder regularly. Serverless hosts such as Vercel do not keep the database file between requests.
+The app is one Node process with a SQLite file, so it needs a host with a persistent disk. Serverless hosts such as Vercel do not keep the database file.
+
+**Render (ready-made):** the repository includes `render.yaml`. In Render choose **New → Blueprint**, connect this GitHub repository and confirm. It builds the site, generates `JWT_SECRET`, mounts a 1 GB disk for the database and checks `/api/health`. When it is live, open `https://<your-app>.onrender.com/setup` once to create the first administrator. Add `ANTHROPIC_API_KEY` in the service's Environment tab to enable Claude in the advisor.
+
+**Any other server or VPS:** run `npm ci --include=dev && npm run build`, then `npm start` with `NODE_ENV=production`, `JWT_SECRET` and `DATABASE_FILE` set (and optionally `ANTHROPIC_API_KEY`). Back up the database file regularly.
