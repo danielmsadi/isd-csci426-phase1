@@ -15,7 +15,7 @@ How to answer:
 - Respect the credit limit, and put failed courses (retakes) and early study-plan courses first.
 - If something needs an office (finance hold, major change, prerequisite override), say which request the student can submit in the portal (Requests page).
 - Keep answers short and practical: a one-line answer, then a short list when listing courses. Use plain Markdown (bold, bullet lists), no tables.
-- Reply in the language the student writes in. Students may write Lebanese Arabic in Latin letters (Arabizi); you may answer in the same style.
+- Always reply in clear, professional English, even if the student writes in another language.
 - You cannot register the student yourself; point them to the Registration page.`;
 
 /** Builds the factual context the model (or the rules engine) works from. */
@@ -72,23 +72,23 @@ export function rulesReply(ctx, message) {
   const { summary, finance, recommendation, semester, audit } = ctx;
   const text = message.toLowerCase();
   const out = [];
-  if (/gpa|average|mo3adal|grade/.test(text)) {
+  if (/gpa|average|grade/.test(text)) {
     out.push(`Your cumulative GPA is **${summary.gpa ?? "not available yet"}** (${summary.standing}).`);
   }
-  if (/graduat|remaining|left|progress|degree|ba2e|baki/.test(text)) {
+  if (/graduat|remaining|left|progress|degree/.test(text)) {
     const remaining = audit.categories.filter((c) => !c.elective).flatMap((c) => c.courses.filter((x) => x.status !== "completed"));
     out.push(
       `You have earned **${summary.earnedCredits} of ${summary.requiredCredits} credits** (${summary.progress}%). ${remaining.length} required courses are still open.`,
     );
   }
-  if (/pay|balance|tuition|fees|money|masari|hold/.test(text)) {
+  if (/pay|balance|tuition|fees|money|hold/.test(text)) {
     out.push(
       finance.hold
         ? `You have an **overdue balance of $${finance.overdue}**. It blocks registration and grades until it is settled at the finance office.`
         : `Your balance is **$${finance.balance}** and nothing is overdue.`,
     );
   }
-  if (!out.length || /course|register|take|next|semester|recommend|plan|madde|mawad/.test(text)) {
+  if (!out.length || /course|register|take|next|semester|recommend|plan/.test(text)) {
     if (finance.hold && !finance.registrationOverride) {
       out.push("Registration is blocked by a financial hold, so settle the overdue balance first.");
     }

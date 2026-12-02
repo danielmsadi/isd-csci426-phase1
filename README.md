@@ -50,7 +50,7 @@ npm start          # serve API + built website from one process on :4000
 
 **Student portal**
 - Dashboard with GPA, degree progress, balance, this semester's courses and important dates
-- **AI Advisor**: chat in English, Arabic or Arabizi; a clash-free recommended plan with one-click "Add"
+- **AI Advisor**: chat in English about your record; a clash-free recommended plan with one-click "Add"
 - Registration with live checks (prerequisites, time clashes, seats, credit limit, holds) and a week preview
 - Weekly timetable, transcript with term GPA, degree audit against the study plan
 - Finance: tuition, aid, four installments, late penalties, receipts

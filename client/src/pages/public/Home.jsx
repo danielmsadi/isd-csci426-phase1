@@ -46,7 +46,7 @@ export default function Home() {
             <div className="hero-card-head">
               <Sparkles size={18} /> AI Advisor
             </div>
-            <p className="bubble bubble-user">Shu lezem sajjel next semester?</p>
+            <p className="bubble bubble-user">What should I register next semester?</p>
             <p className="bubble bubble-ai">
               You still need <strong>MATH375</strong> (retake) and <strong>CSCI499</strong>. Section 01 of each fits your schedule with no clashes, 15 credits total.
             </p>
@@ -105,7 +105,7 @@ export default function Home() {
             </p>
             <div className="feature-list">
               {[
-                [Sparkles, "AI academic advisor", "Ask in English, Arabic or Arabizi. It reads your transcript and suggests a clash-free plan."],
+                [Sparkles, "AI academic advisor", "Ask anything about your studies. It reads your transcript and suggests a clash-free plan."],
                 [Landmark, "Affordable, per-credit tuition", "Pay in four installments with transparent fees and financial aid."],
                 [Users, "Campuses across Lebanon", "Study close to home on one of nine campuses, from Akkar to Tyre."],
               ].map(([Icon, title, text]) => (

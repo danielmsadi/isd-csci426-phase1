@@ -9,7 +9,7 @@ import { slot } from "../../lib/format";
 const SUGGESTIONS = [
   "Which courses should I register next semester?",
   "How many credits do I have left to graduate?",
-  "Shu l GPA taba3e w kif fiye 7assno?",
+  "What is my GPA and how can I improve it?",
   "Do I have anything to pay soon?",
 ];
 
@@ -85,8 +85,8 @@ function Chat({ data, reload, setData }) {
           {messages.length === 0 && (
             <div className="chat-empty">
               <Bot size={34} />
-              <h3>Marhaba! How can I help you plan?</h3>
-              <p className="muted">I know your transcript, study plan, prerequisites, this semester's sections and your balance. You can write in English, Arabic or Arabizi.</p>
+              <h3>Hello! How can I help you plan?</h3>
+              <p className="muted">I know your transcript, study plan, prerequisites, this semester's sections and your balance.</p>
               <div className="suggestions">
                 {SUGGESTIONS.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
               </div>
