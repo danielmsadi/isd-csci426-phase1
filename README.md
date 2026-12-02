@@ -63,7 +63,9 @@ npm start          # serve API + built website from one process on :4000
 
 **Student portal**
 - Dashboard with GPA, degree progress, balance, this semester's courses and important dates
-- **AI Advisor**: chat in English about your record; a clash-free recommended plan with one-click "Add"
+- **AI Advisor**: chat in English about your record; knows your fastest path to graduation
+- **Graduation planner**: a term-by-term plan to the earliest possible graduation, built from prerequisite chains, the terms each course is offered (Fall / Spring / Summer) and credit limits, with or without summers
+- **Recommended registration**: the exact clash-free sections to take this semester, with one-click "Register all"
 - Registration with live checks (prerequisites, time clashes, seats, credit limit, holds) and a week preview
 - Weekly timetable, transcript with term GPA, degree audit against the study plan
 - Finance: tuition, aid, four installments, late penalties, receipts
@@ -97,5 +99,7 @@ See **[docs/architecture.md](docs/architecture.md)** for the architecture, the d
 The app is one Node process with a SQLite file, so it needs a host with a persistent disk. Serverless hosts such as Vercel do not keep the database file.
 
 **Render (ready-made):** the repository includes `render.yaml`. In Render choose **New → Blueprint**, connect this GitHub repository and confirm. It builds the site, generates `JWT_SECRET`, mounts a 1 GB disk for the database and checks `/api/health`. When it is live, open `https://<your-app>.onrender.com/setup` once to create the first administrator. Add `ANTHROPIC_API_KEY` in the service's Environment tab to enable Claude in the advisor.
+
+**Keeping an existing Vercel URL:** `vercel.json` builds the website on Vercel and forwards every `/api` request to the Render service at `https://liu-portal.onrender.com`, so sign-in cookies keep working on the Vercel address. If Render gives the service a different address, change that one line in `vercel.json`.
 
 **Any other server or VPS:** run `npm ci --include=dev && npm run build`, then `npm start` with `NODE_ENV=production`, `JWT_SECRET` and `DATABASE_FILE` set (and optionally `ANTHROPIC_API_KEY`). Back up the database file regularly.

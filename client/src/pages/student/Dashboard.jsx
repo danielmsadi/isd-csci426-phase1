@@ -3,6 +3,7 @@ import { ArrowRight, BookOpen, CalendarDays, CreditCard, GraduationCap, Megaphon
 import { useApi } from "../../lib/useApi";
 import { Alert, Badge, Card, Empty, Load, Progress, Stat } from "../../components/ui";
 import { date, money, slot } from "../../lib/format";
+import { RecommendedRegistration } from "../../components/Planner";
 
 export default function Dashboard() {
   const state = useApi("/student/dashboard");
@@ -39,6 +40,8 @@ function View({ student, semester, summary, schedule, finance, announcements, pe
         <Stat icon={BookOpen} label="Registered credits" value={summary.currentCredits} hint={semester ? `${semester.min_credits}–${semester.max_credits} allowed` : "No active semester"} tone="purple" />
         <Stat icon={CreditCard} label="Balance" value={money(finance.balance)} hint={finance.nextInstallment ? `Next due ${date(finance.nextInstallment.dueDate)}` : "Nothing due"} tone={finance.hold ? "danger" : "warning"} />
       </div>
+
+      <RecommendedRegistration />
 
       <div className="grid-main">
         <div className="stack-lg">

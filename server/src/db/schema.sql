@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS courses (
   name        TEXT NOT NULL,
   credits     INTEGER NOT NULL,
   department  TEXT NOT NULL,
-  description TEXT
+  description TEXT,
+  offered_terms TEXT NOT NULL DEFAULT 'Fall,Spring'  -- terms the course is normally offered in
 );
 
 CREATE TABLE IF NOT EXISTS course_prerequisites (
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS semesters (
   installment_2      TEXT NOT NULL,
   installment_3      TEXT NOT NULL,
   installment_4      TEXT NOT NULL,
+  term               TEXT NOT NULL DEFAULT 'Fall' CHECK (term IN ('Fall','Spring','Summer')),
   is_current         INTEGER NOT NULL DEFAULT 0
 );
 

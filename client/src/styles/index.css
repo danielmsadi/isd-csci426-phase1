@@ -690,3 +690,17 @@ aside .cal-block strong { font-size: 0.68rem; }
 .table td.code { display: table-cell; background: none; padding: 12px 16px; border-radius: 0; font-size: 0.84rem; }
 .table-sm td.code { padding: 8px 12px; }
 .link-button { background: none; border: 0; color: var(--brand); font-weight: 600; padding: 4px 0; cursor: pointer; justify-self: start; }
+
+/* graduation planner */
+.path-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.path-icon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+.path-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.path-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.path-list li { display: flex; align-items: flex-start; gap: 8px; }
+.path-list .code { flex: none; }
+.path-tags { display: flex; margin-top: 4px; flex-wrap: wrap; }
+.path-list .dot { margin-top: 8px; }
+.path-list .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-2); flex: none; margin: 0 4px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+.switch input { width: 18px; height: 18px; accent-color: var(--brand); }
+.gold { color: var(--gold, #d4a64a); }

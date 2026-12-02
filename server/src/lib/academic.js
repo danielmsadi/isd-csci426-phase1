@@ -1,5 +1,6 @@
 import { all, one } from "../db/index.js";
 import { gpa, isPassing, standing } from "./grades.js";
+import { chainPriority } from "./planner.js";
 
 export const currentSemester = () => one("SELECT * FROM semesters WHERE is_current = 1");
 
@@ -223,10 +224,14 @@ export function eligibleOfferings(student) {
     });
     byCourse.set(s.course_code, entry);
   }
+  // Courses that head the longest prerequisite chains decide the graduation date, so they go first.
+  const chain = chainPriority(student);
+  const height = (c) => chain.get(c.code)?.chain ?? 1;
   return [...byCourse.values()].sort(
     (a, b) =>
-      Number(b.retake) - Number(a.retake) ||
       Number(/elective/i.test(a.category)) - Number(/elective/i.test(b.category)) ||
+      height(b) - height(a) ||
+      Number(b.retake) - Number(a.retake) ||
       Number(isGeneral(a.category)) - Number(isGeneral(b.category)) ||
       a.planTerm - b.planTerm ||
       a.code.localeCompare(b.code),

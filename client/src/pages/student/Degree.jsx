@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import { GraduationPath } from "../../components/Planner";
 import { CheckCircle2, Circle, Clock, XCircle } from "lucide-react";
 import { useApi } from "../../lib/useApi";
 import { Badge, Card, Load, PageHeader, Progress, Tabs } from "../../components/ui";
@@ -7,7 +9,9 @@ const ICONS = { completed: CheckCircle2, "in-progress": Clock, failed: XCircle, 
 
 export default function Degree() {
   const state = useApi("/student/degree");
-  const [tab, setTab] = useState("plan");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") || "path";
+  const setTab = (t) => setParams({ tab: t }, { replace: true });
   return <Load state={state}>{(d) => <View d={d} tab={tab} setTab={setTab} />}</Load>;
 }
 
@@ -43,8 +47,10 @@ function View({ d, tab, setTab }) {
           </div>
         </div>
       </Card>
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "plan", label: "Study plan" }, { value: "requirements", label: "All requirements" }]} />
-      {tab === "plan" ? (
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "path", label: "Fastest path to graduation" }, { value: "plan", label: "Official study plan" }, { value: "requirements", label: "All requirements" }]} />
+      {tab === "path" ? (
+        <GraduationPath />
+      ) : tab === "plan" ? (
         <div className="plan-grid">
           {terms.map((t) => (
             <div key={t.label} className="plan-term">

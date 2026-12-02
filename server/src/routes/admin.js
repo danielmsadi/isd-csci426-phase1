@@ -192,13 +192,15 @@ router.post("/courses", (req, res) => {
       credits: z.coerce.number().int().min(0).max(12),
       description: z.string().trim().optional().default(""),
       prerequisites: z.array(z.string().trim().toUpperCase()).optional().default([]),
+      offeredTerms: z.array(z.enum(["Fall", "Spring", "Summer"])).min(1).optional().default(["Fall", "Spring"]),
     }),
     req.body,
   );
   if (one("SELECT 1 FROM courses WHERE code = ?", data.code)) throw new HttpError(409, "A course with this code exists.");
   transaction(() => {
-    run("INSERT INTO courses (code, name, credits, department, description) VALUES (?, ?, ?, ?, ?)",
-      data.code, data.name, data.credits, data.code.replace(/\d.*/, ""), data.description || null);
+    run("INSERT INTO courses (code, name, credits, department, description, offered_terms) VALUES (?, ?, ?, ?, ?, ?)",
+      data.code, data.name, data.credits, data.code.replace(/\d.*/, ""), data.description || null,
+      ["Fall", "Spring", "Summer"].filter((t) => data.offeredTerms.includes(t)).join(","));
     for (const p of data.prerequisites) {
       if (!one("SELECT 1 FROM courses WHERE code = ?", p)) throw badRequest(`Unknown prerequisite ${p}.`);
       run("INSERT INTO course_prerequisites (course_code, prereq_code) VALUES (?, ?)", data.code, p);
@@ -215,12 +217,14 @@ router.patch("/courses/:code", (req, res) => {
       name: z.string().trim().min(3).optional(),
       credits: z.coerce.number().int().min(0).max(12).optional(),
       description: z.string().trim().optional(),
+      offeredTerms: z.array(z.enum(["Fall", "Spring", "Summer"])).min(1, "Pick at least one term.").optional(),
     }),
     req.body,
   );
+  const terms = data.offeredTerms ? ["Fall", "Spring", "Summer"].filter((t) => data.offeredTerms.includes(t)).join(",") : course.offered_terms;
   run(
-    "UPDATE courses SET name = ?, credits = ?, description = ? WHERE code = ?",
-    data.name ?? course.name, data.credits ?? course.credits, data.description ?? course.description, course.code,
+    "UPDATE courses SET name = ?, credits = ?, description = ?, offered_terms = ? WHERE code = ?",
+    data.name ?? course.name, data.credits ?? course.credits, data.description ?? course.description, terms, course.code,
   );
   res.json(one("SELECT * FROM courses WHERE code = ?", course.code));
 });
@@ -474,6 +478,7 @@ router.get("/semesters", (_req, res) => res.json(all("SELECT * FROM semesters OR
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid date.");
 const semesterSchema = z.object({
   name: z.string().trim().min(3, "Enter a name like Fall 2027.").max(40),
+  term: z.enum(["Fall", "Spring", "Summer"]).optional(),
   start_date: date, end_date: date,
   registration_start: date, registration_end: date, drop_deadline: date,
   min_credits: z.coerce.number().int().min(0).max(30), max_credits: z.coerce.number().int().min(1).max(30),
@@ -481,6 +486,7 @@ const semesterSchema = z.object({
 });
 
 function checkSemester(d, ignoreId = 0) {
+  d.term ??= ["Spring", "Summer"].find((t) => d.name.includes(t)) || "Fall";
   if (d.end_date <= d.start_date) throw badRequest("Classes must end after they start.");
   if (d.registration_end <= d.registration_start) throw badRequest("Registration must close after it opens.");
   if (d.drop_deadline < d.registration_start) throw badRequest("The drop deadline must come after registration opens.");
@@ -491,7 +497,7 @@ function checkSemester(d, ignoreId = 0) {
 }
 
 const semesterValues = (d) => [
-  d.name, d.start_date, d.end_date, d.registration_start, d.registration_end, d.drop_deadline, d.min_credits, d.max_credits,
+  d.name, d.term, d.start_date, d.end_date, d.registration_start, d.registration_end, d.drop_deadline, d.min_credits, d.max_credits,
   d.installment_1, d.installment_2, d.installment_3, d.installment_4,
 ];
 
@@ -501,9 +507,9 @@ router.post("/semesters", (req, res) => {
   const id = transaction(() => {
     const first = !one("SELECT 1 FROM semesters WHERE is_current = 1");
     return run(
-      `INSERT INTO semesters (name, start_date, end_date, registration_start, registration_end, drop_deadline, min_credits, max_credits,
+      `INSERT INTO semesters (name, term, start_date, end_date, registration_start, registration_end, drop_deadline, min_credits, max_credits,
                               installment_1, installment_2, installment_3, installment_4, is_current)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ...semesterValues(d), first ? 1 : 0,
     ).lastInsertRowid;
   });
@@ -516,7 +522,7 @@ router.put("/semesters/:id", (req, res) => {
   const d = parse(semesterSchema, { ...semester, ...req.body });
   checkSemester(d, semester.id);
   run(
-    `UPDATE semesters SET name = ?, start_date = ?, end_date = ?, registration_start = ?, registration_end = ?, drop_deadline = ?,
+    `UPDATE semesters SET name = ?, term = ?, start_date = ?, end_date = ?, registration_start = ?, registration_end = ?, drop_deadline = ?,
             min_credits = ?, max_credits = ?, installment_1 = ?, installment_2 = ?, installment_3 = ?, installment_4 = ? WHERE id = ?`,
     ...semesterValues(d), semester.id,
   );
