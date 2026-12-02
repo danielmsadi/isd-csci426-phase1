@@ -1,0 +1,27 @@
+# One-click deployment on Render (https://render.com) — "New → Blueprint", pick this repository.
+# The SQLite database lives on a persistent disk, so data survives restarts and redeploys.
+services:
+  - type: web
+    name: liu-portal
+    runtime: node
+    plan: starter            # a persistent disk needs a paid instance
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_FILE
+        value: /var/data/university.db
+      - key: TIME_ZONE
+        value: Asia/Beirut
+      - key: ANTHROPIC_API_KEY
+        sync: false          # optional: paste a key in the dashboard to enable Claude
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1

@@ -31,3 +31,9 @@ credentials/
 coverage/
 .DS_Store
 Thumbs.db
+
+# SQLite database (re-create with `npm run seed`)
+server/data/
+*.db
+*.db-wal
+*.db-shm
