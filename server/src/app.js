@@ -32,6 +32,14 @@ export function createApp() {
   );
   if (config.isProduction) app.set("trust proxy", 1); // correct client IPs for rate limiting behind a host's proxy
   app.use(express.json({ limit: "200kb" }));
+  if (config.isProduction) {
+    // One line per API call: enough to trace problems without logging personal data.
+    app.use("/api", (req, res, next) => {
+      const started = Date.now();
+      res.on("finish", () => console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl.split("?")[0]} ${res.statusCode} ${Date.now() - started}ms`));
+      next();
+    });
+  }
   app.use(cookieParser());
   app.use(loadUser);
 

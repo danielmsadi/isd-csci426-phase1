@@ -17,6 +17,7 @@ import { financeSummary } from "../lib/finance.js";
 import { HttpError, badRequest, notFound, parse, today } from "../lib/http.js";
 import { WEIGHTS } from "../lib/grades.js";
 import { graduationPlan } from "../lib/planner.js";
+import { audit } from "../lib/audit.js";
 
 const router = Router();
 
@@ -243,6 +244,7 @@ router.delete("/enrollments/:id", (req, res) => {
   if (row.semester_id !== semester?.id) throw badRequest("Only current-semester courses can be dropped.");
   if (today() > semester.drop_deadline) throw new HttpError(409, `The drop deadline (${semester.drop_deadline}) has passed.`);
   run("UPDATE enrollments SET status = 'dropped' WHERE id = ?", row.id);
+  audit(req, "enrollment.drop", row.section_id);
   res.json({ message: "Course dropped. The tuition charge was fully reversed." });
 });
 

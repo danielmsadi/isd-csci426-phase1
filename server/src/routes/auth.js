@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { z } from "zod";
 import { one, run } from "../db/index.js";
 import { HttpError, parse } from "../lib/http.js";
@@ -9,7 +9,17 @@ import { adminExists, createAdmin } from "../db/setup.js";
 
 const router = Router();
 
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false });
+// Counts only failed attempts, per account and address: a campus behind one shared IP
+// is never locked out together, but guessing one account's password is slowed down.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${String(req.body?.email || "").toLowerCase()}`,
+  message: { message: "Too many failed sign-in attempts. Try again in 15 minutes." },
+});
 
 const credentials = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),

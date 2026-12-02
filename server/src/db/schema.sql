@@ -194,3 +194,20 @@ CREATE INDEX IF NOT EXISTS idx_enrollments_student ON enrollments(student_id);
 CREATE INDEX IF NOT EXISTS idx_enrollments_section ON enrollments(section_id);
 CREATE INDEX IF NOT EXISTS idx_payments_student ON payments(student_id);
 CREATE INDEX IF NOT EXISTS idx_requests_status ON requests(status);
+CREATE INDEX IF NOT EXISTS idx_requests_student ON requests(student_id);
+CREATE INDEX IF NOT EXISTS idx_payments_semester ON payments(semester_id);
+CREATE INDEX IF NOT EXISTS idx_sections_course ON sections(course_code);
+CREATE INDEX IF NOT EXISTS idx_plan_program ON program_plan(program_id);
+CREATE INDEX IF NOT EXISTS idx_advisor_student ON advisor_messages(student_id);
+
+-- ───────────── Audit trail ─────────────
+-- Who changed grades, money, accounts and decisions, and when.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action     TEXT NOT NULL,
+  target     TEXT,
+  details    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);

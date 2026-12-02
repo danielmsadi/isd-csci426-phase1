@@ -8,6 +8,7 @@
   "scripts": {
     "setup": "npm install && npm run db:setup -w server",
     "demo": "npm run demo -w server",
+    "backup": "npm run backup -w server",
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
     "start": "npm start -w server",

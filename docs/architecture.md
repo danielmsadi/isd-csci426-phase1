@@ -93,6 +93,8 @@ Conversation history is stored in `advisor_messages`, so a student can come back
 - Passwords are hashed with bcrypt; sessions are signed JWTs in an `httpOnly`, `SameSite=Lax` cookie.
 - Every `/api/student` and `/api/admin` route checks the role on the server; students can only ever read their own records.
 - Input is validated with zod; SQL uses parameterised statements only.
-- Login and advisor endpoints are rate-limited; Helmet sets security headers, including a Content Security Policy.
+- Sign-in allows 10 failed attempts per account and address every 15 minutes (successful sign-ins don't count, so a campus network sharing one address is never locked out); the advisor is limited per student; Helmet sets security headers, including a Content Security Policy.
 - Changing or resetting a password signs out every other session; suspending a student ends their access immediately.
 - The first administrator is created on a one-time `/setup` page that locks itself once an administrator exists.
+- Every grade change, publication, payment, request decision, account change and course drop is written to `audit_log` and shown in **Settings → Activity log**.
+- `npm run backup` writes a consistent copy of the live database (`VACUUM INTO`) without stopping the site.
