@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { one, run, transaction } from "./index.js";
+import { deriveOfferedTerms, one, run, transaction } from "./index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const programsJson = JSON.parse(fs.readFileSync(path.join(here, "data/programs.json"), "utf8"));
@@ -79,4 +79,5 @@ export function loadCatalog() {
   }
 
   });
+  deriveOfferedTerms();
 }

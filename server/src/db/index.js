@@ -15,6 +15,26 @@ export function openDatabase(file = config.dbFile) {
   return db;
 }
 
+/**
+ * Sets each course's usual terms from the official study plans: a course placed in
+ * a Fall term of any plan is offered in Fall, and so on. Courses that appear in no
+ * plan (mostly electives) default to Fall and Spring. The registrar can edit these.
+ */
+export function deriveOfferedTerms(database = db) {
+  const rows = database
+    .prepare("SELECT course_code AS code, term_label FROM program_plan WHERE course_code IS NOT NULL")
+    .all();
+  const terms = new Map();
+  for (const r of rows) {
+    const term = ["Fall", "Spring", "Summer"].find((t) => r.term_label.includes(t));
+    if (!term) continue;
+    if (!terms.has(r.code)) terms.set(r.code, new Set());
+    terms.get(r.code).add(term);
+  }
+  const update = database.prepare("UPDATE courses SET offered_terms = ? WHERE code = ?");
+  for (const [code, set] of terms) update.run(["Fall", "Spring", "Summer"].filter((t) => set.has(t)).join(","), code);
+}
+
 /** Brings databases created by an older version up to the current schema. */
 function migrate(db) {
   const addColumn = (table, column, definition) => {
@@ -25,6 +45,14 @@ function migrate(db) {
   addColumn("users", "session_version", "INTEGER NOT NULL DEFAULT 0");
   addColumn("enrollments", "credit_rate", "REAL");
   addColumn("enrollments", "aid_percent", "INTEGER");
+  if (!db.prepare("PRAGMA table_info(courses)").all().some((c) => c.name === "offered_terms")) {
+    db.exec("ALTER TABLE courses ADD COLUMN offered_terms TEXT NOT NULL DEFAULT 'Fall,Spring'");
+    deriveOfferedTerms(db);
+  }
+  if (!db.prepare("PRAGMA table_info(semesters)").all().some((c) => c.name === "term")) {
+    db.exec("ALTER TABLE semesters ADD COLUMN term TEXT NOT NULL DEFAULT 'Fall'");
+    db.exec(`UPDATE semesters SET term = CASE WHEN name LIKE '%Spring%' THEN 'Spring' WHEN name LIKE '%Summer%' THEN 'Summer' ELSE 'Fall' END`);
+  }
 
   // Tuition terms are frozen on each registration, so a later change of major,
   // tuition rate or aid never rewrites a past semester's bill.

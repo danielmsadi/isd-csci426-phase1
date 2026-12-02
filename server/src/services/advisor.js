@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { config } from "../config.js";
 import { academicSummary, currentSemester, degreeAudit, eligibleOfferings, getHistory, recommendCourses } from "../lib/academic.js";
 import { financeSummary } from "../lib/finance.js";
+import { today } from "../lib/http.js";
+import { graduationPlan } from "../lib/planner.js";
 
 const client = config.anthropicKey ? new Anthropic({ apiKey: config.anthropicKey }) : null;
 export const aiEnabled = () => Boolean(client);
@@ -12,7 +14,8 @@ You help one student plan courses, understand degree progress, GPA, prerequisite
 How to answer:
 - Base every fact about the student on the STUDENT RECORD provided. Never invent grades, courses, sections or balances.
 - Only recommend courses from "Eligible offerings this semester". Mention section times when useful and avoid time clashes with the current schedule.
-- Respect the credit limit, and put failed courses (retakes) and early study-plan courses first.
+- The goal is graduating as early as possible. Follow the "Fastest path to graduation": courses that open long prerequisite chains and courses offered only in one term come first, within the credit limit. Do not invent a different order.
+- When asked about graduation or a long-term plan, present that path term by term and the expected graduation term.
 - If something needs an office (finance hold, major change, prerequisite override), say which request the student can submit in the portal (Requests page).
 - Keep answers short and practical: a one-line answer, then a short list when listing courses. Use plain Markdown (bold, bullet lists), no tables.
 - Always reply in clear, professional English, even if the student writes in another language.
@@ -27,7 +30,8 @@ export function buildContext(student) {
   const offerings = eligibleOfferings(student);
   const finance = financeSummary(student);
   const recommendation = recommendCourses(student);
-  return { student, semester, history, summary, audit, offerings, finance, recommendation };
+  const path = graduationPlan(student);
+  return { student, semester, history, summary, audit, offerings, finance, recommendation, path };
 }
 
 function contextText(ctx) {
@@ -37,7 +41,7 @@ function contextText(ctx) {
     .filter((c) => !c.elective)
     .flatMap((c) => c.courses.filter((x) => x.status === "remaining" || x.status === "failed").map((x) => `${x.code} ${x.name}`));
   const lines = [
-    `STUDENT RECORD (today ${new Date().toISOString().slice(0, 10)})`,
+    `STUDENT RECORD (today ${today()})`,
     `Name: ${student.first_name} ${student.last_name} · ID ${student.student_no} · ${student.program_name} (${student.school_name}, ${student.level})`,
     `GPA: ${summary.gpa ?? "none yet"} · Standing: ${summary.standing} · Earned credits: ${summary.earnedCredits}/${summary.requiredCredits} (${summary.progress}%)`,
     `Current semester: ${semester?.name ?? "none"} · Registration ${semester?.registration_start} → ${semester?.registration_end} · Drop deadline ${semester?.drop_deadline} · Credit limits ${semester?.min_credits}-${semester?.max_credits}`,
@@ -55,6 +59,15 @@ function contextText(ctx) {
       )
         .map(([term, list]) => `${term}: ${list.join(", ")}`)
         .join(" | "),
+    "",
+    `Fastest path to graduation (computed by the registrar's planner from prerequisites, term offerings and credit limits; summers included): ${
+      ctx.path.graduation ? `graduates ${ctx.path.graduation} in ${ctx.path.termsLeft} term(s)` : "no complete path found"
+    }`,
+    ...ctx.path.terms.map((t) => `- ${t.name} (${t.credits}/${t.maxCredits} cr): ${t.courses.map((c) => `${c.code || c.name}${c.registered ? " [registered]" : ""}${c.onlyIn ? ` [only ${c.onlyIn}]` : ""}`).join(", ")}`),
+    ...(ctx.path.unplaced.length ? [`Cannot be placed automatically: ${ctx.path.unplaced.map((u) => u.code).join(", ")}`] : []),
+    "",
+    "Recommended registration this semester (planner, clash-free): " +
+      (ctx.recommendation.courses.map((c) => `${c.code} sec ${c.section.section_no} ${c.section.days} ${c.section.start_time}-${c.section.end_time}`).join("; ") || "none"),
     "",
     "Eligible offerings this semester (prerequisites met):",
     ...offerings.slice(0, 40).map(
@@ -80,6 +93,22 @@ export function rulesReply(ctx, message) {
     out.push(
       `You have earned **${summary.earnedCredits} of ${summary.requiredCredits} credits** (${summary.progress}%). ${remaining.length} required courses are still open.`,
     );
+  }
+  if (/graduat|path|plan|fast|finish|when|summer|year|roadmap/.test(text)) {
+    const { path } = ctx;
+    if (!path.terms.length) {
+      out.push("You have no remaining courses to plan. Check your degree audit with the registrar for graduation clearance.");
+    } else {
+      out.push(
+        path.graduation
+          ? `Your fastest path to graduation finishes in **${path.graduation}** (${path.termsLeft} term${path.termsLeft > 1 ? "s" : ""}, summers included). Courses that unlock long prerequisite chains or are offered in only one term come first:`
+          : "Here is the furthest plan I can build. Some courses cannot be placed automatically, so check them with the registrar:",
+        path.terms
+          .map((t) => `- **${t.name}** (${t.credits} cr): ${t.courses.map((c) => (c.code ? `${c.code}${c.registered ? " ✓" : ""}` : c.name)).join(", ")}`)
+          .join("\n"),
+      );
+      if (path.unplaced.length) out.push(`Not placed: ${path.unplaced.map((u) => u.code).join(", ")}.`);
+    }
   }
   if (/pay|balance|tuition|fees|money|hold/.test(text)) {
     out.push(

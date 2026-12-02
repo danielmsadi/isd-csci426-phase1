@@ -74,6 +74,7 @@ Tuition is **not stored**: it is calculated from registered credits × the progr
 | | The per-credit rate and aid % are frozen on each registration, so a later change of major, rate or aid never rewrites a past semester's bill |
 | | Overpayment after a drop is shown as a refund due |
 | Dates | Deadlines and due dates use the university's calendar day (`TIME_ZONE`, default Asia/Beirut) |
+| Graduation plan | Remaining courses are placed term by term, each only after its prerequisites and only in a term it is offered in (from the official study plans; editable per course). Courses heading the longest prerequisite chains and courses offered in one term only go first. Limits: the semester's own, else 18 (Fall/Spring) and 9 (Summer) |
 | Holds | Any overdue amount blocks registration (unless the admin sets an override) and hides grades |
 | Requests | Approved aid changes the aid % for the current semester onward; approved major change moves the student to the new program |
 | Accounts | New and reset accounts get a temporary password that must be changed at first sign-in; student IDs are admission year + running number |

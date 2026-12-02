@@ -129,3 +129,22 @@ describe("AI advisor", () => {
     assert.match(reply.content, /MATH375/);
   });
 });
+
+describe("planning", () => {
+  it("returns a graduation path and registers the recommended sections in one click", async () => {
+    const karim = await login("student@liu.edu.lb");
+    const plan = await karim.get("/api/student/plan");
+    assert.equal(plan.status, 200);
+    assert.ok(plan.body.terms.length >= 1);
+    const rec = await karim.get("/api/student/recommendation");
+    assert.equal(rec.status, 200);
+    assert.equal(rec.body.open, true);
+    if (rec.body.courses.length) {
+      const res = await karim.post("/api/student/enrollments/batch").send({ sectionIds: rec.body.courses.map((c) => c.section.id) });
+      assert.equal(res.status, 201, res.body.message);
+      assert.ok(res.body.results.every((r) => r.ok));
+    }
+    const advisor = await karim.post("/api/student/advisor").send({ message: "What is my fastest path to graduation?" });
+    assert.match(advisor.body.messages.at(-1).content, /graduation/i);
+  });
+});

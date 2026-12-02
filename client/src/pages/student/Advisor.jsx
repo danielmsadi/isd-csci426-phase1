@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bot, Plus, RotateCcw, Send, Sparkles } from "lucide-react";
+import { Bot, RotateCcw, Send, Sparkles } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Alert, Badge, Button, Card, Load, Markdown, useToast } from "../../components/ui";
-import { slot } from "../../lib/format";
+import { Button, Card, Load, Markdown, useToast } from "../../components/ui";
+import { RecommendedRegistration } from "../../components/Planner";
 
 const SUGGESTIONS = [
   "Which courses should I register next semester?",
+  "What is my fastest path to graduation?",
   "How many credits do I have left to graduate?",
   "What is my GPA and how can I improve it?",
   "Do I have anything to pay soon?",
@@ -22,7 +23,6 @@ function Chat({ data, reload, setData }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null);
-  const [adding, setAdding] = useState(null);
   const notify = useToast();
   const endRef = useRef(null);
   const messages = pending ? [...data.messages, { id: "pending", role: "user", content: pending }] : data.messages;
@@ -52,20 +52,7 @@ function Chat({ data, reload, setData }) {
     reload();
   };
 
-  const register = async (course) => {
-    setAdding(course.code);
-    try {
-      await api.post("/student/enrollments", { sectionId: course.section.id });
-      notify(`Registered in ${course.code} section ${course.section.section_no}.`);
-      reload();
-    } catch (err) {
-      notify(err.message, "danger");
-    } finally {
-      setAdding(null);
-    }
-  };
-
-  const { recommendation: rec, summary } = data;
+  const { summary } = data;
 
   return (
     <div className="advisor">
@@ -128,31 +115,10 @@ function Chat({ data, reload, setData }) {
       </section>
 
       <aside className="stack-lg">
-        <Card title="Recommended for you" subtitle={`${rec.credits} credits · clash-free · within the ${rec.maxCredits}-credit limit`}>
-          {data.hold && <Alert tone="danger">A financial hold blocks registration. Settle your balance first.</Alert>}
-          {rec.courses.length ? (
-            <ul className="rec-list">
-              {rec.courses.map((c) => (
-                <li key={c.code}>
-                  <div className="grow">
-                    <div className="row-gap">
-                      <span className="code">{c.code}</span>
-                      {c.retake && <Badge tone="danger">Retake</Badge>}
-                      {/elective/i.test(c.category) && <Badge tone="info">Elective</Badge>}
-                    </div>
-                    <strong>{c.name}</strong>
-                    <p className="muted small">Sec {c.section.section_no} · {slot(c.section)} · {c.credits} cr</p>
-                  </div>
-                  <Button size="sm" variant="soft" icon={Plus} loading={adding === c.code} disabled={data.hold} onClick={() => register(c)}>
-                    Add
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No more eligible courses fit your schedule this semester.</p>
-          )}
-          <Link to="/student/registration" className="link-arrow">Open full registration</Link>
+        <RecommendedRegistration title="Register this semester" onRegistered={reload} compact showLink={false} />
+        <Card title="Path to graduation">
+          <p className="muted small">See every remaining term, planned around prerequisites and the terms each course is offered.</p>
+          <Link to="/student/degree?tab=path" className="link-arrow">Open my graduation plan</Link>
         </Card>
         <Card title="Your snapshot">
           <ul className="timeline">

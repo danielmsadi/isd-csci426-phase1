@@ -11,10 +11,12 @@ import {
   missingPrerequisites,
   overlaps,
   programCourseMap,
+  recommendCourses,
 } from "../lib/academic.js";
 import { financeSummary } from "../lib/finance.js";
 import { HttpError, badRequest, notFound, parse, today } from "../lib/http.js";
 import { WEIGHTS } from "../lib/grades.js";
+import { graduationPlan } from "../lib/planner.js";
 
 const router = Router();
 
@@ -180,6 +182,53 @@ router.post("/enrollments", (req, res) => {
     return Number(run("INSERT INTO enrollments (student_id, section_id) VALUES (?, ?)", req.student.id, sectionId).lastInsertRowid);
   });
   res.status(201).json({ id: enrollment, message: "Registered successfully." });
+});
+
+// The planner's suggestion for this semester: exact sections, clash-free, within the credit limit.
+router.get("/recommendation", (req, res) => {
+  const semester = currentSemester();
+  const ctx = registrationContext(req.student);
+  const open = Boolean(semester && today() >= semester.registration_start && today() <= semester.registration_end);
+  res.json({
+    semester,
+    open,
+    hold: ctx.finance.hold && !ctx.finance.registrationOverride,
+    ...recommendCourses(req.student),
+  });
+});
+
+// Registers several sections at once (used by "Register all"). Each one is checked like a single registration.
+router.post("/enrollments/batch", (req, res) => {
+  const { sectionIds } = parse(z.object({ sectionIds: z.array(z.coerce.number().int().positive()).min(1).max(12) }), req.body);
+  const results = [];
+  for (const sectionId of sectionIds) {
+    const result = transaction(() => {
+      const section = one(`${sectionQuery} WHERE sec.id = ?`, sectionId);
+      if (!section) return { sectionId, ok: false, message: "Section not found." };
+      const reason = blockReason(req.student, section, registrationContext(req.student));
+      if (reason) return { sectionId, code: section.course_code, ok: false, message: reason };
+      const existing = one("SELECT id FROM enrollments WHERE student_id = ? AND section_id = ?", req.student.id, sectionId);
+      if (existing) {
+        run(
+          "UPDATE enrollments SET status = 'registered', credit_rate = ?, aid_percent = ?, created_at = datetime('now') WHERE id = ?",
+          req.student.credit_rate, req.student.aid_percent, existing.id,
+        );
+      } else {
+        run("INSERT INTO enrollments (student_id, section_id) VALUES (?, ?)", req.student.id, sectionId);
+      }
+      return { sectionId, code: section.course_code, ok: true };
+    });
+    results.push(result);
+  }
+  const done = results.filter((r) => r.ok).length;
+  res.status(done ? 201 : 409).json({
+    results,
+    message: done === results.length ? `Registered in ${done} course${done > 1 ? "s" : ""}.` : `${done} of ${results.length} registered. ${results.find((r) => !r.ok)?.message}`,
+  });
+});
+
+router.get("/plan", (req, res) => {
+  res.json(graduationPlan(req.student, { includeSummer: req.query.summer !== "0" }));
 });
 
 router.delete("/enrollments/:id", (req, res) => {

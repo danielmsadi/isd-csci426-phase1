@@ -110,3 +110,37 @@ describe("fresh installation", () => {
     assert.ok(one("SELECT credit_rate FROM enrollments WHERE student_id = ?", s.body.id).credit_rate > 0);
   });
 });
+
+describe("graduation planner", () => {
+  it("orders courses by prerequisite chains and term offerings", async () => {
+    const { graduationPlan, nextTerm } = await import("../src/lib/planner.js");
+    const { getStudent } = await import("../src/lib/academic.js");
+    const { one } = await import("../src/db/index.js");
+    assert.deepEqual(nextTerm({ term: "Fall", year: 2026 }), { term: "Spring", year: 2027 });
+    assert.deepEqual(nextTerm({ term: "Spring", year: 2027 }, false), { term: "Fall", year: 2027 });
+
+    const id = one("SELECT user_id FROM students WHERE program_id = 'arts-sciences-computer-science' ORDER BY user_id DESC").user_id;
+    const student = getStudent(id);
+    const withSummer = graduationPlan(student);
+    const noSummer = graduationPlan(student, { includeSummer: false });
+    assert.ok(withSummer.graduation, "a complete path exists");
+    assert.equal(withSummer.unplaced.length, 0);
+    const when = (name) => Number(name.match(/\d{4}/)[0]) * 3 + ["Spring", "Summer", "Fall"].findIndex((t) => name.includes(t));
+    assert.ok(when(withSummer.graduation) <= when(noSummer.graduation), "summers never delay graduation");
+
+    // Every course comes after its prerequisites and only in a term it is offered in.
+    const termIndex = new Map();
+    withSummer.terms.forEach((t, i) => t.courses.forEach((c) => c.code && termIndex.set(c.code, i)));
+    const { all } = await import("../src/db/index.js");
+    for (const t of withSummer.terms) {
+      assert.ok(t.credits <= t.maxCredits, `${t.name} within the credit limit`);
+      for (const c of t.courses.filter((x) => x.code && !x.registered)) {
+        const offered = one("SELECT offered_terms FROM courses WHERE code = ?", c.code).offered_terms.split(",");
+        if (!t.current) assert.ok(offered.includes(t.term), `${c.code} offered in ${t.term}`);
+        for (const { prereq_code: p } of all("SELECT prereq_code FROM course_prerequisites WHERE course_code = ?", c.code)) {
+          if (termIndex.has(p)) assert.ok(termIndex.get(p) < termIndex.get(c.code), `${p} before ${c.code}`);
+        }
+      }
+    }
+  });
+});

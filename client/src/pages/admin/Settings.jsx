@@ -68,7 +68,7 @@ function Semesters() {
     <Card
       title="Semesters"
       subtitle="The current semester drives registration, billing and the student dashboard."
-      action={<Button size="sm" icon={CalendarPlus} onClick={() => setEditing({ min_credits: 12, max_credits: 19 })}>New semester</Button>}
+      action={<Button size="sm" icon={CalendarPlus} onClick={() => setEditing({ term: "Fall", min_credits: 12, max_credits: 18 })}>New semester</Button>}
       padded={false}
     >
       <Load state={state}>
@@ -80,7 +80,7 @@ function Semesters() {
                 <tbody>
                   {rows.map((s) => (
                     <tr key={s.id}>
-                      <td><strong>{s.name}</strong> {s.is_current ? <Badge tone="success">current</Badge> : null}</td>
+                      <td><strong>{s.name}</strong> <Badge>{s.term}</Badge> {s.is_current ? <Badge tone="success">current</Badge> : null}</td>
                       <td className="nowrap">{fmtDate(s.start_date)} – {fmtDate(s.end_date)}</td>
                       <td className="nowrap">{fmtDate(s.registration_start)} – {fmtDate(s.registration_end)}</td>
                       <td className="nowrap">{fmtDate(s.drop_deadline)}</td>
@@ -137,8 +137,13 @@ function SemesterForm({ semester, onClose, onDone }) {
     <Modal open={Boolean(semester)} title={isNew ? "New semester" : `Edit ${semester?.name}`} onClose={onClose} wide>
       <form className="form-grid" onSubmit={submit}>
         {error && <Alert tone="danger">{error}</Alert>}
+        <Field label="Term" hint="Used to plan which courses students can take in it.">
+          <select value={form.term || "Fall"} onChange={(e) => setForm({ ...form, term: e.target.value })}>
+            <option>Fall</option><option>Spring</option><option>Summer</option>
+          </select>
+        </Field>
         {SEMESTER_FIELDS.map(([key, label, type, placeholder]) => (
-          <Field key={key} label={label} className={key === "name" ? "span-2" : ""}>
+          <Field key={key} label={label}>
             <input type={type} value={form[key] ?? ""} placeholder={placeholder} onChange={(e) => setForm({ ...form, [key]: e.target.value })} required />
           </Field>
         ))}

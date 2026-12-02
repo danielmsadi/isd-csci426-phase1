@@ -6,6 +6,7 @@ import { useApi } from "../../lib/useApi";
 import { Alert, Badge, Button, Card, Empty, Load, Modal, PageHeader, Progress, Tabs, useToast } from "../../components/ui";
 import { date, slot } from "../../lib/format";
 import WeekCalendar from "../../components/WeekCalendar";
+import { RecommendedRegistration } from "../../components/Planner";
 
 export default function Registration() {
   const [scope, setScope] = useState("program");
@@ -78,6 +79,7 @@ function View({ data, reload, scope, setScope, q, setQ }) {
         actions={<Link to="/student/advisor" className="btn btn-soft"><Sparkles size={16} /> Ask the advisor</Link>}
       />
       {data.hold && <Alert tone="danger" title="Registration is blocked">You have an overdue balance. Visit the Finance page or the finance office.</Alert>}
+      <RecommendedRegistration key={data.credits} onRegistered={reload} />
 
       <div className="grid-main">
         <div className="stack">

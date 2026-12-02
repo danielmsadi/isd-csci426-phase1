@@ -79,6 +79,8 @@ transaction(() => {
     addDays(today, 45), addDays(today, 75), addDays(today, 105), addDays(today, 135),
   ).lastInsertRowid);
 
+  run(`UPDATE semesters SET term = CASE WHEN name LIKE '%Spring%' THEN 'Spring' WHEN name LIKE '%Summer%' THEN 'Summer' ELSE 'Fall' END`);
+
   // ── instructors ──
   const departments = all("SELECT DISTINCT department FROM courses").map((d) => d.department);
   const instructorsByDept = new Map();
