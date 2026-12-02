@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
 import { useApi } from "../../lib/useApi";
 import { Avatar, Button, Card, Field, Load, PageHeader, useToast } from "../../components/ui";
 import { date } from "../../lib/format";
@@ -11,6 +12,7 @@ export default function Profile() {
 
 function View({ s, setData }) {
   const notify = useToast();
+  const { setUser } = useAuth();
   const [contact, setContact] = useState({ phone: s.phone || "", address: s.address || "" });
   const [pw, setPw] = useState({ current: "", next: "" });
   const [busy, setBusy] = useState("");
@@ -32,7 +34,8 @@ function View({ s, setData }) {
     e.preventDefault();
     setBusy("pw");
     try {
-      await api.post("/auth/password", pw);
+      const { user: updated } = await api.post("/auth/password", pw);
+      setUser(updated);
       setPw({ current: "", next: "" });
       notify("Password changed.");
     } catch (err) {

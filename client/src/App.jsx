@@ -15,6 +15,7 @@ const Admissions = lazy(() => import("./pages/public/Admissions"));
 const Tuition = lazy(() => import("./pages/public/Tuition"));
 const About = lazy(() => import("./pages/public/About"));
 const Setup = lazy(() => import("./pages/public/Setup"));
+const ChangePassword = lazy(() => import("./pages/public/ChangePassword"));
 
 // Student portal
 const StudentDashboard = lazy(() => import("./pages/student/Dashboard"));
@@ -64,6 +65,7 @@ export default function App() {
           </Route>
           <Route path="login" element={<Login />} />
           <Route path="setup" element={<Setup />} />
+          <Route path="change-password" element={<ChangePassword />} />
 
           <Route path="student" element={<PortalLayout role="student" />}>
             <Route index element={<StudentDashboard />} />

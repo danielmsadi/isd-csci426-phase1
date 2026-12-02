@@ -8,6 +8,14 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     api.get("/auth/me").then((r) => setUser(r.user)).catch(() => setUser(null));
+    const expired = () => setUser(null);
+    const mustChange = () => setUser((u) => (u ? { ...u, mustChangePassword: true } : u));
+    window.addEventListener("auth:expired", expired);
+    window.addEventListener("auth:password", mustChange);
+    return () => {
+      window.removeEventListener("auth:expired", expired);
+      window.removeEventListener("auth:password", mustChange);
+    };
   }, []);
 
   const login = async (email, password) => {

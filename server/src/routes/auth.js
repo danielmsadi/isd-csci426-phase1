@@ -76,12 +76,22 @@ router.post("/password", (req, res) => {
   );
   const user = one("SELECT * FROM users WHERE id = ?", req.user.id);
   if (!bcrypt.compareSync(current, user.password_hash)) throw new HttpError(400, "Current password is incorrect.");
-  run("UPDATE users SET password_hash = ? WHERE id = ?", bcrypt.hashSync(next, 10), user.id);
-  res.json({ ok: true });
+  if (bcrypt.compareSync(next, user.password_hash)) throw new HttpError(400, "Choose a password different from the current one.");
+  run(
+    "UPDATE users SET password_hash = ?, must_change_password = 0, session_version = session_version + 1 WHERE id = ?",
+    bcrypt.hashSync(next, 10), user.id,
+  );
+  // Other devices are signed out; this one gets a fresh session.
+  const updated = one("SELECT * FROM users WHERE id = ?", user.id);
+  issueSession(res, updated);
+  res.json({ user: publicUser(updated) });
 });
 
 function publicUser(u) {
-  return { id: u.id, email: u.email, role: u.role, firstName: u.first_name, lastName: u.last_name };
+  return {
+    id: u.id, email: u.email, role: u.role, firstName: u.first_name, lastName: u.last_name,
+    mustChangePassword: Boolean(u.must_change_password),
+  };
 }
 
 export default router;

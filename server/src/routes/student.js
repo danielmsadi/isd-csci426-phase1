@@ -171,7 +171,10 @@ router.post("/enrollments", (req, res) => {
     if (reason) throw new HttpError(409, reason);
     const existing = one("SELECT id FROM enrollments WHERE student_id = ? AND section_id = ?", req.student.id, sectionId);
     if (existing) {
-      run("UPDATE enrollments SET status = 'registered', created_at = datetime('now') WHERE id = ?", existing.id);
+      run(
+        "UPDATE enrollments SET status = 'registered', credit_rate = ?, aid_percent = ?, created_at = datetime('now') WHERE id = ?",
+        req.student.credit_rate, req.student.aid_percent, existing.id,
+      );
       return existing.id;
     }
     return Number(run("INSERT INTO enrollments (student_id, section_id) VALUES (?, ?)", req.student.id, sectionId).lastInsertRowid);

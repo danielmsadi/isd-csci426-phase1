@@ -4,9 +4,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { all, one, run, transaction } from "../db/index.js";
 import { academicSummary, currentSemester, getStudent } from "../lib/academic.js";
-import { financeSummary } from "../lib/finance.js";
+import { applyAidToCurrentSemester, financeSummary } from "../lib/finance.js";
 import { letterFor, totalScore } from "../lib/grades.js";
-import { HttpError, badRequest, notFound, parse, round2 } from "../lib/http.js";
+import { HttpError, badRequest, notFound, parse, round2, today } from "../lib/http.js";
 import { withDetails } from "./student.js";
 
 const router = Router();
@@ -107,14 +107,15 @@ router.post("/students", (req, res) => {
   const data = parse(studentSchema, req.body);
   if (!one("SELECT 1 FROM programs WHERE id = ?", data.programId)) throw notFound("Program");
   const result = transaction(() => {
-    const year = new Date().getFullYear().toString().slice(2);
-    const { n } = one("SELECT COUNT(*) AS n FROM students");
-    const studentNo = `${year}${String(n + 1).padStart(6, "0")}`;
+    // Student IDs: two-digit admission year + a running number, e.g. 27000001.
+    const year = today().slice(2, 4);
+    const { last } = one("SELECT MAX(student_no) AS last FROM students WHERE student_no LIKE ? AND length(student_no) = 8", `${year}%`);
+    const studentNo = last ? String(Number(last) + 1) : `${year}000001`;
     const email = `${studentNo}@students.liu.edu.lb`;
     const tempPassword = `Liu-${crypto.randomBytes(3).toString("hex")}`;
     const userId = Number(
       run(
-        "INSERT INTO users (email, password_hash, role, first_name, last_name, phone) VALUES (?, ?, 'student', ?, ?, ?)",
+        "INSERT INTO users (email, password_hash, role, first_name, last_name, phone, must_change_password) VALUES (?, ?, 'student', ?, ?, ?, 1)",
         email, bcrypt.hashSync(tempPassword, 10), data.firstName, data.lastName, data.phone,
       ).lastInsertRowid,
     );
@@ -153,6 +154,7 @@ router.patch("/students/:id", (req, res) => {
       if (userCols[key]) run(`UPDATE users SET ${userCols[key]} = ? WHERE id = ?`, v, id);
       if (studentCols[key]) run(`UPDATE students SET ${studentCols[key]} = ? WHERE user_id = ?`, v, id);
     }
+    if (data.aidPercent !== undefined) applyAidToCurrentSemester(id, data.aidPercent);
   });
   res.json(getStudent(id));
 });
@@ -161,7 +163,10 @@ router.post("/students/:id/reset-password", (req, res) => {
   const id = Number(req.params.id);
   if (!getStudent(id)) throw notFound("Student");
   const tempPassword = `Liu-${crypto.randomBytes(3).toString("hex")}`;
-  run("UPDATE users SET password_hash = ? WHERE id = ?", bcrypt.hashSync(tempPassword, 10), id);
+  run(
+    "UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?",
+    bcrypt.hashSync(tempPassword, 10), id,
+  );
   res.json({ tempPassword });
 });
 
@@ -334,7 +339,10 @@ router.post("/sections/:id/students", (req, res) => {
   const existing = one("SELECT id, status FROM enrollments WHERE student_id = ? AND section_id = ?", student.user_id, section.id);
   if (existing && existing.status !== "dropped") throw new HttpError(409, "This student is already in the section.");
   if (section.enrolled >= section.capacity) throw new HttpError(409, "The section is full. Increase its capacity first.");
-  if (existing) run("UPDATE enrollments SET status = 'registered' WHERE id = ?", existing.id);
+  if (existing) {
+    const info = getStudent(student.user_id);
+    run("UPDATE enrollments SET status = 'registered', credit_rate = ?, aid_percent = ? WHERE id = ?", info.credit_rate, info.aid_percent, existing.id);
+  }
   else run("INSERT INTO enrollments (student_id, section_id) VALUES (?, ?)", student.user_id, section.id);
   res.status(201).json({ ok: true });
 });
@@ -408,6 +416,7 @@ router.patch("/requests/:id", (req, res) => {
     if (status === "approved" && request.type === "financial_aid") {
       const percent = aidPercent ?? details.percent;
       run("UPDATE students SET aid_percent = ? WHERE user_id = ?", percent, request.student_id);
+      applyAidToCurrentSemester(request.student_id, percent);
       details.approvedPercent = percent;
     }
     run(
@@ -595,7 +604,7 @@ router.post("/staff", (req, res) => {
   if (one("SELECT 1 FROM users WHERE email = ?", d.email)) throw new HttpError(409, "An account with this email already exists.");
   const tempPassword = `Liu-${crypto.randomBytes(4).toString("hex")}1`;
   const id = run(
-    "INSERT INTO users (email, password_hash, role, first_name, last_name) VALUES (?, ?, 'admin', ?, ?)",
+    "INSERT INTO users (email, password_hash, role, first_name, last_name, must_change_password) VALUES (?, ?, 'admin', ?, ?, 1)",
     d.email, bcrypt.hashSync(tempPassword, 10), d.firstName, d.lastName,
   ).lastInsertRowid;
   res.status(201).json({ id: Number(id), email: d.email, tempPassword });

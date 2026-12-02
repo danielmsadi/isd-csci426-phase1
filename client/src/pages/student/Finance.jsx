@@ -19,6 +19,11 @@ export function FinanceView({ d, admin = false }) {
           Overdue installments block registration and academic records{d.registrationOverride ? " (registration override is active)" : ""}. Pay at the finance office of any campus.
         </Alert>
       )}
+      {d.refundDue > 0 && (
+        <Alert tone="success" title={`${money(d.refundDue)} refund due`}>
+          You paid more than you owe after dropping courses. Collect the refund or apply it to the next semester at the finance office.
+        </Alert>
+      )}
       <div className="stats stats-3">
         <Stat icon={Wallet} label="Total balance" value={money(d.balance)} tone={d.balance > 0 ? "warning" : "success"} />
         <Stat icon={Receipt} label="Overdue" value={money(d.overdue)} tone={d.overdue > 0 ? "danger" : "success"} />

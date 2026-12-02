@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS users (
   first_name    TEXT NOT NULL,
   last_name     TEXT NOT NULL,
   phone         TEXT,
+  must_change_password INTEGER NOT NULL DEFAULT 0,  -- set for temporary passwords
+  session_version      INTEGER NOT NULL DEFAULT 0,  -- bumped to sign out every device
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -135,6 +137,8 @@ CREATE TABLE IF NOT EXISTS enrollments (
   letter_grade TEXT,
   grade_points REAL,
   published    INTEGER NOT NULL DEFAULT 0,
+  credit_rate  REAL,      -- USD per credit, frozen when the student registers
+  aid_percent  INTEGER,   -- financial aid %, frozen when the student registers
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (student_id, section_id)
 );

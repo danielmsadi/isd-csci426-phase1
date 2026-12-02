@@ -15,7 +15,22 @@ import studentRoutes from "./routes/student.js";
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          imgSrc: ["'self'", "data:", "https://images.unsplash.com"],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "https://fonts.gstatic.com"],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+    }),
+  );
+  if (config.isProduction) app.set("trust proxy", 1); // correct client IPs for rate limiting behind a host's proxy
   app.use(express.json({ limit: "200kb" }));
   app.use(cookieParser());
   app.use(loadUser);

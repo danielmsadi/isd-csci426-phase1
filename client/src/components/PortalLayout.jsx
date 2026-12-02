@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen, CalendarDays, ClipboardList, CreditCard, FileText, GraduationCap, LayoutDashboard,
-  LogOut, Megaphone, Menu, NotebookPen, Settings, Sparkles, UserRound, Users, X, Layers, Globe,
+  KeyRound, LogOut, Megaphone, Menu, NotebookPen, Settings, Sparkles, UserRound, Users, X, Layers, Globe,
 } from "lucide-react";
 import Logo from "./Logo";
 import { Avatar, Spinner } from "./ui";
@@ -52,6 +52,7 @@ export default function PortalLayout({ role }) {
   if (user === undefined) return <Spinner label="Checking your session…" />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
   if (user.role !== role) return <Navigate to={`/${user.role}`} replace />;
+  if (user.mustChangePassword) return <Navigate to="/change-password" replace />;
 
   const name = `${user.firstName} ${user.lastName}`;
   const signOut = async () => {
@@ -83,6 +84,7 @@ export default function PortalLayout({ role }) {
         </nav>
         <div className="sidebar-foot">
           <Link to="/"><Globe size={18} /> University website</Link>
+          {role === "admin" && <Link to="/change-password"><KeyRound size={18} /> Change password</Link>}
           <button onClick={signOut}><LogOut size={18} /> Sign out</button>
         </div>
       </aside>

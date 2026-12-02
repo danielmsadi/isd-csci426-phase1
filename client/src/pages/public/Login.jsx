@@ -18,7 +18,7 @@ export default function Login() {
     api.get("/auth/setup").then((r) => r.needed && navigate("/setup", { replace: true })).catch(() => {});
   }, [navigate]);
 
-  if (user) return <Navigate to={params.get("next") || `/${user.role}`} replace />;
+  if (user) return <Navigate to={user.mustChangePassword ? "/change-password" : params.get("next") || `/${user.role}`} replace />;
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -27,7 +27,8 @@ export default function Login() {
     try {
       const u = await login(form.email, form.password);
       const next = params.get("next");
-      navigate(next && next.startsWith(`/${u.role}`) ? next : `/${u.role}`);
+      if (u.mustChangePassword) navigate("/change-password");
+      else navigate(next && next.startsWith(`/${u.role}`) ? next : `/${u.role}`);
     } catch (err) {
       setError(err.message);
     } finally {

@@ -71,8 +71,12 @@ Tuition is **not stored**: it is calculated from registered credits × the progr
 | Grades | Coursework 30% · Midterm 30% · Final 40% → letter grade and points; students see grades only after publishing |
 | GPA | Credit-weighted; a retaken course replaces the earlier attempt |
 | Finance | Four equal installments per semester; $20 penalty per overdue installment |
+| | The per-credit rate and aid % are frozen on each registration, so a later change of major, rate or aid never rewrites a past semester's bill |
+| | Overpayment after a drop is shown as a refund due |
+| Dates | Deadlines and due dates use the university's calendar day (`TIME_ZONE`, default Asia/Beirut) |
 | Holds | Any overdue amount blocks registration (unless the admin sets an override) and hides grades |
-| Requests | Approved aid changes the aid %, approved major change moves the student to the new program |
+| Requests | Approved aid changes the aid % for the current semester onward; approved major change moves the student to the new program |
+| Accounts | New and reset accounts get a temporary password that must be changed at first sign-in; student IDs are admission year + running number |
 
 ## AI advisor
 
@@ -88,4 +92,6 @@ Conversation history is stored in `advisor_messages`, so a student can come back
 - Passwords are hashed with bcrypt; sessions are signed JWTs in an `httpOnly`, `SameSite=Lax` cookie.
 - Every `/api/student` and `/api/admin` route checks the role on the server; students can only ever read their own records.
 - Input is validated with zod; SQL uses parameterised statements only.
-- Login and advisor endpoints are rate-limited; Helmet sets security headers.
+- Login and advisor endpoints are rate-limited; Helmet sets security headers, including a Content Security Policy.
+- Changing or resetting a password signs out every other session; suspending a student ends their access immediately.
+- The first administrator is created on a one-time `/setup` page that locks itself once an administrator exists.

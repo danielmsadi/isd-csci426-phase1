@@ -42,7 +42,7 @@ function View({ data, reload, scope, setScope, q, setQ }) {
   const courses = data.courses.filter((c) => showDone || !c.completed).sort((a, b) => rank(a) - rank(b));
   const hidden = data.courses.length - courses.length;
   const { semester, schedule, credits } = data;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date());
   const open = semester && today >= semester.registration_start && today <= semester.registration_end;
 
   const register = async (section, course) => {

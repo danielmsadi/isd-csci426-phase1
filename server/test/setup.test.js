@@ -65,4 +65,48 @@ describe("fresh installation", () => {
     assert.equal(added.status, 201);
     assert.equal((await admin.get(`/api/admin/sections/${section.body.id}/roster`)).body.roster.length, 1);
   });
+
+  it("forces a new password after a temporary one and signs out old sessions", async () => {
+    const admin = request.agent(app);
+    await admin.post("/api/auth/login").send({ email: "reg@liu.edu.lb", password: "Registrar2027" });
+    const created = await admin.post("/api/admin/students").send({ firstName: "Temp", lastName: "Pass", programId: "arts-sciences-computer-science", campus: "Beirut" });
+    const laptop = request.agent(app);
+    const phone = request.agent(app);
+    for (const agent of [laptop, phone]) {
+      const res = await agent.post("/api/auth/login").send({ email: created.body.email, password: created.body.tempPassword });
+      assert.equal(res.body.user.mustChangePassword, true);
+    }
+    const blocked = await laptop.get("/api/student/dashboard");
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.body.details.code, "PASSWORD_CHANGE_REQUIRED");
+    const changed = await laptop.post("/api/auth/password").send({ current: created.body.tempPassword, next: "MyOwnPass2027" });
+    assert.equal(changed.status, 200);
+    assert.equal((await laptop.get("/api/student/dashboard")).status, 200);
+    assert.equal((await phone.get("/api/student/dashboard")).status, 401, "other sessions are signed out");
+
+    // Suspension ends access immediately.
+    await admin.patch(`/api/admin/students/${created.body.id}`).send({ status: "suspended" });
+    assert.equal((await laptop.get("/api/student/dashboard")).status, 401);
+  });
+
+  it("keeps past bills unchanged when aid is approved later", async () => {
+    const { run, one } = await import("../src/db/index.js");
+    const { financeSummary } = await import("../src/lib/finance.js");
+    const { getStudent } = await import("../src/lib/academic.js");
+    const admin = request.agent(app);
+    await admin.post("/api/auth/login").send({ email: "reg@liu.edu.lb", password: "Registrar2027" });
+    const s = await admin.post("/api/admin/students").send({ firstName: "Aid", lastName: "Check", programId: "arts-sciences-computer-science", campus: "Beirut" });
+    const past = await admin.post("/api/admin/semesters").send({
+      name: "Past Term", start_date: "2025-02-01", end_date: "2025-06-01", registration_start: "2025-01-01", registration_end: "2025-02-10", drop_deadline: "2025-02-15",
+      min_credits: 12, max_credits: 19, installment_1: "2025-02-15", installment_2: "2025-03-15", installment_3: "2025-04-15", installment_4: "2025-05-15",
+    });
+    const sec = await admin.post("/api/admin/sections").send({ semesterId: past.body.id, courseCode: "CSCI250", sectionNo: "01", days: "TR", startTime: "08:00", endTime: "09:15", capacity: 30 });
+    await admin.post(`/api/admin/sections/${sec.body.id}/students`).send({ studentNo: s.body.studentNo });
+    const before = financeSummary(getStudent(s.body.id)).statements.find((x) => x.semesterId === past.body.id).total;
+    await admin.patch(`/api/admin/students/${s.body.id}`).send({ aidPercent: 50 });
+    run("UPDATE programs SET credit_rate = credit_rate + 100 WHERE id = 'arts-sciences-computer-science'");
+    const after = financeSummary(getStudent(s.body.id)).statements.find((x) => x.semesterId === past.body.id).total;
+    assert.equal(after, before);
+    assert.ok(one("SELECT credit_rate FROM enrollments WHERE student_id = ?", s.body.id).credit_rate > 0);
+  });
 });
