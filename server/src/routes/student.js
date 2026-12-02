@@ -1,0 +1,287 @@
+import { Router } from "express";
+import { z } from "zod";
+import { all, one, run, transaction } from "../db/index.js";
+import {
+  academicSummary,
+  currentSemester,
+  degreeAudit,
+  getHistory,
+  getStudent,
+  hasApprovedOverride,
+  missingPrerequisites,
+  overlaps,
+  programCourseMap,
+} from "../lib/academic.js";
+import { financeSummary } from "../lib/finance.js";
+import { HttpError, badRequest, notFound, parse, today } from "../lib/http.js";
+import { WEIGHTS } from "../lib/grades.js";
+
+const router = Router();
+
+router.use((req, _res, next) => {
+  req.student = getStudent(req.user.id);
+  if (!req.student) return next(notFound("Student record"));
+  next();
+});
+
+const scheduleOf = (history, semesterId) =>
+  history
+    .filter((h) => h.semester_id === semesterId && h.status === "registered")
+    .map(({ id, code, name, credits, section_no, days, start_time, end_time, room, instructor, section_id }) => ({
+      id, code, name, credits, section_no, days, start_time, end_time, room, instructor, section_id,
+    }));
+
+router.get("/dashboard", (req, res) => {
+  const student = req.student;
+  const semester = currentSemester();
+  const history = getHistory(student.id);
+  const summary = academicSummary(student, history);
+  const finance = financeSummary(student);
+  const current = finance.statements.find((s) => s.semesterId === semester?.id);
+  res.json({
+    student,
+    semester,
+    summary: { ...summary, passed: undefined, current: undefined },
+    schedule: scheduleOf(history, semester?.id),
+    finance: {
+      balance: finance.balance,
+      overdue: finance.overdue,
+      hold: finance.hold,
+      nextInstallment: current?.installments.find((i) => i.balance > 0) || null,
+    },
+    pendingRequests: one("SELECT COUNT(*) AS n FROM requests WHERE student_id = ? AND status = 'pending'", student.id).n,
+    announcements: all("SELECT * FROM announcements WHERE audience IN ('all','students') ORDER BY created_at DESC LIMIT 5"),
+  });
+});
+
+router.get("/profile", (req, res) => res.json(req.student));
+
+router.patch("/profile", (req, res) => {
+  const data = parse(
+    z.object({
+      phone: z.string().trim().max(30).optional(),
+      address: z.string().trim().max(200).optional(),
+    }),
+    req.body,
+  );
+  if (data.phone !== undefined) run("UPDATE users SET phone = ? WHERE id = ?", data.phone, req.student.id);
+  if (data.address !== undefined) run("UPDATE students SET address = ? WHERE user_id = ?", data.address, req.student.id);
+  res.json(getStudent(req.student.id));
+});
+
+// ───────────── Registration ─────────────
+
+function registrationContext(student) {
+  const semester = currentSemester();
+  const history = getHistory(student.id);
+  const summary = academicSummary(student, history);
+  return {
+    semester,
+    summary,
+    program: programCourseMap(student.program_id),
+    schedule: scheduleOf(history, semester?.id),
+    finance: financeSummary(student),
+  };
+}
+
+/** Returns null when the student may register in `section`, otherwise the reason. */
+function blockReason(student, section, ctx) {
+  const { semester, summary, program, schedule, finance } = ctx;
+  const now = today();
+  if (!semester || section.semester_id !== semester.id) return "This section is not part of the current semester.";
+  if (now < semester.registration_start) return `Registration opens on ${semester.registration_start}.`;
+  if (now > semester.registration_end) return "Registration for this semester is closed.";
+  if (student.status !== "active") return "Your student account is not active.";
+  if (finance.hold && !finance.registrationOverride) return "You have an overdue balance. Settle it with the finance office to register.";
+  if (section.status !== "open") return "This section is closed.";
+  const override = hasApprovedOverride(student.id, section.course_code);
+  if (!program.has(section.course_code) && !override) return "This course is not part of your program. Submit a course override request.";
+  if (summary.passed.has(section.course_code)) return "You have already passed this course.";
+  if (schedule.some((s) => s.code === section.course_code)) return "You are already registered in this course.";
+  const missing = missingPrerequisites(section.course_code, summary.passed, program);
+  if (missing.length && !override) return `Missing prerequisite${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}.`;
+  if (section.enrolled >= section.capacity) return "This section is full.";
+  const clash = schedule.find((s) => overlaps(s, section));
+  if (clash) return `Time conflict with ${clash.code} (${clash.days} ${clash.start_time}–${clash.end_time}).`;
+  if (summary.currentCredits + section.credits > semester.max_credits)
+    return `This would exceed the ${semester.max_credits}-credit limit.`;
+  return null;
+}
+
+const sectionQuery = `
+  SELECT sec.*, c.name, c.credits, c.department, i.name AS instructor,
+         (SELECT COUNT(*) FROM enrollments e WHERE e.section_id = sec.id AND e.status = 'registered') AS enrolled
+    FROM sections sec JOIN courses c ON c.code = sec.course_code
+    LEFT JOIN instructors i ON i.id = sec.instructor_id`;
+
+router.get("/offerings", (req, res) => {
+  const ctx = registrationContext(req.student);
+  if (!ctx.semester) return res.json({ semester: null, courses: [] });
+  const q = String(req.query.q || "").trim();
+  const scope = req.query.scope === "all" ? "all" : "program";
+  const rows = all(
+    `${sectionQuery} WHERE sec.semester_id = ? AND sec.status != 'cancelled'
+       AND (c.code LIKE ? OR c.name LIKE ?)
+     ORDER BY sec.course_code, sec.section_no`,
+    ctx.semester.id,
+    `%${q}%`,
+    `%${q}%`,
+  ).filter((s) => scope === "all" || ctx.program.has(s.course_code));
+
+  const courses = new Map();
+  for (const s of rows.slice(0, 600)) {
+    const course = courses.get(s.course_code) || {
+      code: s.course_code,
+      name: s.name,
+      credits: s.credits,
+      category: ctx.program.get(s.course_code)?.category || "Outside your program",
+      completed: ctx.summary.passed.has(s.course_code),
+      registered: ctx.schedule.some((x) => x.code === s.course_code),
+      sections: [],
+    };
+    course.sections.push({
+      id: s.id,
+      section_no: s.section_no,
+      instructor: s.instructor,
+      room: s.room,
+      days: s.days,
+      start_time: s.start_time,
+      end_time: s.end_time,
+      capacity: s.capacity,
+      seatsLeft: s.capacity - s.enrolled,
+      blocked: blockReason(req.student, s, ctx),
+    });
+    courses.set(s.course_code, course);
+  }
+  res.json({
+    semester: ctx.semester,
+    credits: ctx.summary.currentCredits,
+    hold: ctx.finance.hold && !ctx.finance.registrationOverride,
+    schedule: ctx.schedule,
+    courses: [...courses.values()],
+  });
+});
+
+router.post("/enrollments", (req, res) => {
+  const { sectionId } = parse(z.object({ sectionId: z.coerce.number().int().positive() }), req.body);
+  const enrollment = transaction(() => {
+    const section = one(`${sectionQuery} WHERE sec.id = ?`, sectionId);
+    if (!section) throw notFound("Section");
+    const reason = blockReason(req.student, section, registrationContext(req.student));
+    if (reason) throw new HttpError(409, reason);
+    const existing = one("SELECT id FROM enrollments WHERE student_id = ? AND section_id = ?", req.student.id, sectionId);
+    if (existing) {
+      run("UPDATE enrollments SET status = 'registered', created_at = datetime('now') WHERE id = ?", existing.id);
+      return existing.id;
+    }
+    return Number(run("INSERT INTO enrollments (student_id, section_id) VALUES (?, ?)", req.student.id, sectionId).lastInsertRowid);
+  });
+  res.status(201).json({ id: enrollment, message: "Registered successfully." });
+});
+
+router.delete("/enrollments/:id", (req, res) => {
+  const row = one(
+    `SELECT e.*, sec.semester_id FROM enrollments e JOIN sections sec ON sec.id = e.section_id
+      WHERE e.id = ? AND e.student_id = ?`,
+    req.params.id,
+    req.student.id,
+  );
+  if (!row || row.status !== "registered") throw notFound("Registration");
+  const semester = currentSemester();
+  if (row.semester_id !== semester?.id) throw badRequest("Only current-semester courses can be dropped.");
+  if (today() > semester.drop_deadline) throw new HttpError(409, `The drop deadline (${semester.drop_deadline}) has passed.`);
+  run("UPDATE enrollments SET status = 'dropped' WHERE id = ?", row.id);
+  res.json({ message: "Course dropped. The tuition charge was fully reversed." });
+});
+
+router.get("/schedule", (req, res) => {
+  const semester = currentSemester();
+  res.json({ semester, schedule: scheduleOf(getHistory(req.student.id), semester?.id) });
+});
+
+// ───────────── Records ─────────────
+
+router.get("/grades", (req, res) => {
+  const finance = financeSummary(req.student);
+  if (finance.hold) {
+    return res.json({ restricted: true, message: "Grades are hidden while you have an overdue balance.", semesters: [] });
+  }
+  const history = getHistory(req.student.id);
+  const summary = academicSummary(req.student, history);
+  const semesters = new Map();
+  for (const h of history) {
+    const s = semesters.get(h.semester_id) || { id: h.semester_id, name: h.semester, courses: [] };
+    s.courses.push({
+      code: h.code,
+      name: h.name,
+      credits: h.credits,
+      status: h.status,
+      instructor: h.instructor,
+      ...(h.published
+        ? { coursework: h.coursework, midterm: h.midterm, final: h.final, letter: h.letter_grade, points: h.grade_points }
+        : { letter: null }),
+    });
+    semesters.set(h.semester_id, s);
+  }
+  for (const s of semesters.values()) {
+    const graded = s.courses.filter((c) => c.points !== undefined && c.points !== null);
+    const credits = graded.reduce((n, c) => n + c.credits, 0);
+    s.gpa = credits ? Math.round((graded.reduce((n, c) => n + c.points * c.credits, 0) / credits) * 100) / 100 : null;
+    s.credits = s.courses.reduce((n, c) => n + c.credits, 0);
+  }
+  res.json({
+    restricted: false,
+    weights: WEIGHTS,
+    gpa: summary.gpa,
+    standing: summary.standing,
+    earnedCredits: summary.earnedCredits,
+    semesters: [...semesters.values()],
+  });
+});
+
+router.get("/degree", (req, res) => res.json(degreeAudit(req.student)));
+
+router.get("/finance", (req, res) => res.json(financeSummary(req.student)));
+
+// ───────────── Requests ─────────────
+
+const requestSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("major_change"), programId: z.string().min(1), reason: z.string().trim().min(10, "Explain your reason in at least 10 characters.") }),
+  z.object({ type: z.literal("course_override"), courseCode: z.string().trim().toUpperCase().min(3), reason: z.string().trim().min(10, "Explain your reason in at least 10 characters.") }),
+  z.object({ type: z.literal("financial_aid"), percent: z.coerce.number().int().min(5).max(100), reason: z.string().trim().min(10, "Explain your reason in at least 10 characters.") }),
+]);
+
+router.get("/requests", (req, res) => {
+  res.json(all("SELECT * FROM requests WHERE student_id = ? ORDER BY created_at DESC, id DESC", req.student.id).map(withDetails));
+});
+
+router.post("/requests", (req, res) => {
+  const data = parse(requestSchema, req.body);
+  const pending = one("SELECT 1 FROM requests WHERE student_id = ? AND type = ? AND status = 'pending'", req.student.id, data.type);
+  if (pending) throw new HttpError(409, "You already have a pending request of this type.");
+  let details;
+  if (data.type === "major_change") {
+    const program = one("SELECT id, name FROM programs WHERE id = ?", data.programId);
+    if (!program) throw notFound("Program");
+    if (program.id === req.student.program_id) throw badRequest("You are already enrolled in this program.");
+    details = { programId: program.id, programName: program.name };
+  } else if (data.type === "course_override") {
+    const course = one("SELECT code, name FROM courses WHERE code = ?", data.courseCode);
+    if (!course) throw notFound("Course");
+    details = { courseCode: course.code, courseName: course.name };
+  } else {
+    details = { percent: data.percent };
+  }
+  const id = run(
+    "INSERT INTO requests (student_id, type, details, reason) VALUES (?, ?, ?, ?)",
+    req.student.id,
+    data.type,
+    JSON.stringify(details),
+    data.reason,
+  ).lastInsertRowid;
+  res.status(201).json(withDetails(one("SELECT * FROM requests WHERE id = ?", id)));
+});
+
+export const withDetails = (r) => ({ ...r, details: JSON.parse(r.details || "{}") });
+
+export default router;
