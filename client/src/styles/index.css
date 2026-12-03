@@ -80,6 +80,7 @@ code, .code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 /* ---------- utilities ---------- */
 .muted { color: var(--muted); }
 .small { font-size: 0.84rem; }
+.center { text-align: center; }
 .lead { font-size: 1.06rem; }
 .right { text-align: right; }
 .nowrap { white-space: nowrap; }
@@ -459,6 +460,11 @@ code, .code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 .auth-visual p { color: rgb(255 255 255 / 0.8); max-width: 46ch; margin-top: 14px; }
 .auth-panel { padding: 32px clamp(20px, 6vw, 72px); display: flex; flex-direction: column; }
 .auth-form { width: min(420px, 100%); margin: auto; display: grid; gap: 16px; padding: 24px 0; }
+.auth-form-wide { width: min(560px, 100%); }
+.form-section { font-size: 0.95rem; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--border, #e5e9f0); }
+.applicant-page { min-height: 100vh; background: var(--surface); }
+.applicant-top { display: flex; align-items: center; justify-content: space-between; padding: 16px clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--border, #e5e9f0); background: #fff; }
+.applicant-main { max-width: 760px; padding-top: 40px; padding-bottom: 60px; display: grid; gap: 16px; }
 .auth-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--brand-soft); color: var(--brand); }
 
 /* ==========================================================================

@@ -1,106 +1,119 @@
-# ISD — University Portal with an AI Advisor
+# LIU University Portal with an AI Advisor
 
-**CSCI426 Information System Development · Daniel Msadi**
+**CSCI426 Advanced Web Programming · Phase 2 · Daniel Msadi**
 
-A full university website and management system: a public site (schools, 65 programs, 977 courses, admissions, tuition), a **student portal** (registration, schedule, grades, degree audit, finance, requests) with an **AI academic advisor**, and an **admin portal** for the registrar and finance office.
+A full-stack web application that automates a university's daily work. Visitors browse the schools, 65 programs and 977 courses and **sign up online to apply**. The admissions office accepts applicants, who then become students. Students register for courses, follow their grades, degree progress and tuition, and plan their studies with an **AI academic advisor**. The registrar and finance office run everything from an **admin dashboard**.
+
+| | |
+|---|---|
+| **Website (GitHub Pages)** | https://danielmsadi.github.io/isd-csci426-phase1/ |
+| **API (Render)** | https://liu-portal.onrender.com/api/health |
+| **Source code** | https://github.com/danielmsadi/isd-csci426-phase1 |
 
 ![AI advisor](docs/screenshots/ai-advisor.png)
+
+## How it meets the Phase 2 requirements
+
+| Requirement | Where |
+|---|---|
+| Node.js backend | Express 5 REST API in `server/` |
+| CRUD on PostgreSQL | 18 related tables in `server/src/db/schema.sql`. Create, read, update and delete for students, courses, sections, semesters, instructors, enrollments, payments, requests, announcements, applications and staff (`server/src/routes/admin.js`, `student.js`) |
+| Login / Signup | `POST /api/auth/login`, `POST /api/auth/signup` (the **Apply online** page `/apply`), first-admin `/setup` |
+| Role-based access control | Three roles: `applicant`, `student` and `admin`. `requireRole()` in `server/src/middleware/auth.js` guards `/api/applicant`, `/api/student` and `/api/admin` |
+| Related entities | users → students → enrollments → sections → courses → programs → schools, plus applications, payments and requests (foreign keys, cascades, CHECK constraints, unique keys, indexes, and a PL/pgSQL trigger) |
+| Validation and error handling | zod schemas with field-by-field messages, database constraints, and one error handler that answers 400/401/403/404/409 with clear messages |
+| Bonus: email notifications | `server/src/services/mail.js`: application received, admission decision, request decision, grade published, payment received |
+| Bonus: admin and user dashboards | `/admin` and `/student` |
+| Deployment | Frontend on **GitHub Pages** (`.github/workflows/pages.yml`), backend and database on **Render** (`render.yaml`) |
+| Version control | Git history on GitHub, with tests running on every push (`.github/workflows/tests.yml`) |
 
 ## Tech stack
 
 | Layer | Tools |
 |---|---|
-| Frontend | React 19, React Router 7, Vite, Lucide icons, hand-written CSS design system |
-| Backend | Node.js 22+, Express 5, zod validation, JWT cookie sessions, bcrypt |
-| Database | SQLite (built-in `node:sqlite`, no install needed) |
-| AI | Claude API via `@anthropic-ai/sdk` (optional, with a rules-based fallback) |
-| Tests | `node:test` + supertest |
+| Frontend | React 19, React Router 7, Vite, Lucide icons, hand-written CSS |
+| Backend | Node.js 22+, Express 5, zod validation, JWT sessions (cookie or Bearer token), bcrypt, Helmet, rate limiting |
+| Database | PostgreSQL through `pg`. With no database configured, PGlite (PostgreSQL embedded in Node) runs instead, so nothing needs to be installed |
+| Email | nodemailer (any SMTP server, for example Gmail) |
+| AI | Claude API through `@anthropic-ai/sdk` (optional, with a rules-based fallback) |
+| Tests | `node:test` + supertest (25 tests) |
 
-## Run it
+## Setup
 
-Requirements: **Node.js 22.13 or newer**.
-
-```bash
-npm run setup      # install everything, create the database and load the official catalog
-npm run dev        # API on :4000 and website on http://localhost:5173
-```
-
-### First run (a real installation)
-
-The system starts with **no invented records**. Only the official catalog is loaded: 5 schools, 65 programs, 977 courses, prerequisites, study plans and the published tuition rates. Everything else is entered by the university:
-
-1. Open http://localhost:5173/login. A fresh system redirects to **/setup**, where you create the first administrator account. The page locks itself once an administrator exists. (Or set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `server/.env` before `npm run setup`.)
-2. **Settings → Semesters**: create the semester with its real dates, registration window, drop deadline and installment due dates. The first one becomes the current semester.
-3. **Settings → Instructors**: add the faculty.
-4. **Sections**: open the sections for the semester (days, times, rooms, instructors, capacity).
-5. **Students**: create student accounts. Each gets a student ID, a university email and a temporary password to hand over.
-6. Optional, for existing students: create the earlier semesters and their sections, add the students in the **Gradebook** and enter their grades so their transcript and degree audit are complete.
-7. **Settings → Administrators**: add registrar and finance staff.
-
-From then on students register, pay, submit requests and use the AI advisor, and the office records payments, grades and decisions.
-
-### Demo data (presentations only)
+Requirements: **Node.js 22.13 or newer**. PostgreSQL is optional.
 
 ```bash
-npm run demo       # WIPES the database and fills it with generated sample people and records
+git clone https://github.com/danielmsadi/isd-csci426-phase1.git
+cd isd-csci426-phase1
+npm run setup      # install packages, create the tables and load the official catalog
+npm run dev        # API on http://localhost:4000 and website on http://localhost:5173
 ```
 
-This is never needed for a real deployment. It creates `admin@liu.edu.lb` / `Admin@1234`, `student@liu.edu.lb` / `Student@1234` and `maya@liu.edu.lb` / `Student@1234` (a student with a financial hold) plus about 140 generated students. To go back to a clean system, delete `server/data/university.db` and run `npm run setup` again.
+**Using your own PostgreSQL (for example PostgreSQL 18 with pgAdmin on Windows):**
 
-To turn on the Claude-powered advisor, copy `.env.example` to `server/.env` and set `ANTHROPIC_API_KEY`. Without it the advisor answers with the built-in rules, still from the student's real record.
+1. In pgAdmin, right-click **Databases → Create → Database…** and name it `university`.
+2. Copy `.env.example` to `server/.env` and set
+   `DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/university`
+3. Run `npm run setup` (or `npm run demo`). The tables appear in pgAdmin under *university → Schemas → public → Tables*.
+
+Without `DATABASE_URL`, the data is kept in `server/data/pgdata` by the embedded PostgreSQL engine.
+
+**First run:** open http://localhost:5173/login. A new system redirects to **/setup**, where you create the first administrator. Then add a semester, instructors and sections in the admin portal. Students either apply on **/apply** and are accepted under **Applications**, or are created under **Students**.
+
+**Demo data (for the presentation):**
+
+```bash
+npm run demo       # WIPES the database and loads sample students, sections, grades and payments
+```
+
+Logins: `admin@liu.edu.lb` / `Admin@1234`, `student@liu.edu.lb` / `Student@1234`, `maya@liu.edu.lb` / `Student@1234` (a student with a financial hold).
+
+**Optional settings** in `server/.env` (see `.env.example`): `ANTHROPIC_API_KEY` for the Claude-powered advisor, and `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` to really send emails. Without SMTP settings, emails are printed in the server console.
 
 Other commands:
 
 ```bash
 npm test           # API and business-rule tests
 npm run build      # build the React app
-npm start          # serve API + built website from one process on :4000
-npm run backup     # write a dated copy of the database to server/data/backups/
+npm start          # API + built website from one process on :4000
+npm run backup     # write every table to a dated JSON file in server/data/backups/
 ```
 
 ## Features
 
-**Public website:** home page, schools, program finder with filters, program pages with the term-by-term study plan and full curriculum, searchable course catalog, admissions, tuition and fees, campuses.
+**Public website:** home page, schools, program finder, program pages with the term-by-term study plan, searchable course catalog, admissions, tuition and fees, campuses, and **online application (sign-up)**.
 
-**Student portal**
-- Dashboard with GPA, degree progress, balance, this semester's courses and important dates
-- **AI Advisor**: chat in English about your record; knows your fastest path to graduation
-- **Graduation planner**: a term-by-term plan to the earliest possible graduation, built from prerequisite chains, the terms each course is offered (Fall / Spring / Summer) and credit limits, with or without summers
-- **Recommended registration**: the exact clash-free sections to take this semester, with one-click "Register all"
-- Registration with live checks (prerequisites, time clashes, seats, credit limit, holds) and a week preview
-- Weekly timetable, transcript with term GPA, degree audit against the study plan
-- Finance: tuition, aid, four installments, late penalties, receipts
-- Requests: change of major, course override, financial aid
-- Profile and password change
+**Applicant:** sees the application status and decision and gets an email when it is decided.
 
-**Admin portal:** first-run setup, dashboard, students (create, edit, suspend, aid, registration override, reset password), course catalog, sections per semester (rooms clash-checked), gradebook (add students, draft and publish), request approvals, cashier payments, announcements, settings (semesters, instructors, administrator accounts, activity log of every grade, payment, decision and account change).
+**Student portal:** dashboard (GPA, degree progress, balance, this semester's courses), AI advisor, graduation planner, recommended clash-free registration with one-click "Register all", registration with live checks (prerequisites, time clashes, seats, credit limit, holds), timetable, transcript, degree audit, finance (installments, penalties, receipts), requests (change of major, course override, financial aid) and profile.
 
-## Data
-
-| Data | Where it comes from |
-|---|---|
-| Schools, programs, credits, courses, prerequisites, study plans | Official program PDFs, extracted into `server/src/db/data/` and loaded by `server/src/db/catalog.js` |
-| Tuition per credit, university fees, campuses, contacts, admission requirements | The university's public website (sources in `docs/research/public-sources.md`) |
-| Semesters, instructors, sections, students, grades, payments, requests, announcements | Entered by the university's staff in the admin portal |
-
-The extraction scripts and audit reports are in `docs/research/`. The generated sample data lives only in `server/src/db/demo.js` and is loaded only by `npm run demo`.
-
-See **[docs/architecture.md](docs/architecture.md)** for the architecture, the database diagram and the business rules.
+**Admin portal:** dashboard, applications (admit or reject), students (create, edit, suspend, aid, reset password), courses, sections, gradebook (draft and publish), requests, cashier payments, announcements, and settings (semesters, instructors, administrators, activity log).
 
 ## Screenshots
 
-| Student dashboard | Registration |
+| Apply online (sign-up) | Application status |
 |---|---|
+| ![](docs/screenshots/signup.png) | ![](docs/screenshots/applicant-status.png) |
+| **Admin: applications** | **Admin dashboard** |
+| ![](docs/screenshots/admin-applications.png) | ![](docs/screenshots/admin-dashboard.png) |
+| **Student dashboard** | **Registration** |
 | ![](docs/screenshots/student-dashboard.png) | ![](docs/screenshots/registration.png) |
-| **Admin dashboard** | **Program page** |
-| ![](docs/screenshots/admin-dashboard.png) | ![](docs/screenshots/program-page.png) |
 
-## Deploying
+## Deployment
 
-The app is one Node process with a SQLite file, so it needs a host with a persistent disk. Serverless hosts such as Vercel do not keep the database file.
+**Backend and database on Render**
+1. Sign in to https://render.com with GitHub and choose **New → Blueprint**, then pick this repository.
+2. Render reads `render.yaml` and creates the `liu-portal` web service (free) and the `liu-db` PostgreSQL database (free). `JWT_SECRET` is generated automatically.
+3. When it is live, open `https://liu-portal.onrender.com/setup` once to create the administrator. For demo data online, copy the database's **External Database URL** from Render and run on your PC: `DATABASE_URL=<that url> DATABASE_SSL=true npm run demo` (in PowerShell: `$env:DATABASE_URL="<that url>"; $env:DATABASE_SSL="true"; npm run demo`).
 
-**Render (ready-made):** the repository includes `render.yaml`. In Render choose **New → Blueprint**, connect this GitHub repository and confirm. It builds the site, generates `JWT_SECRET`, mounts a 1 GB disk for the database and checks `/api/health`. When it is live, open `https://<your-app>.onrender.com/setup` once to create the first administrator. Add `ANTHROPIC_API_KEY` in the service's Environment tab to enable Claude in the advisor.
+**Frontend on GitHub Pages**
+1. In the repository, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+2. If Render gave the service a different address, add it under **Settings → Secrets and variables → Actions → Variables** as `API_URL`.
+3. Every push to `main` builds the site and publishes it at `https://danielmsadi.github.io/isd-csci426-phase1/`.
 
-**Keeping an existing Vercel URL:** `vercel.json` builds the website on Vercel and forwards every `/api` request to the Render service at `https://liu-portal.onrender.com`, so sign-in cookies keep working on the Vercel address. If Render gives the service a different address, change that one line in `vercel.json`.
+Notes: a free Render service sleeps after 15 minutes without visits, so the first request can take about a minute. Render's free PostgreSQL database expires after 30 days, but you can create a new one from the same Blueprint.
 
-**Any other server or VPS:** run `npm ci --include=dev && npm run build`, then `npm start` with `NODE_ENV=production`, `JWT_SECRET` and `DATABASE_FILE` set (and optionally `ANTHROPIC_API_KEY`). Schedule `npm run backup` daily (cron or Task Scheduler) and copy the backups off the server.
+## More documentation
+
+- [docs/architecture.md](docs/architecture.md): architecture, database diagram, roles and business rules
+- `docs/research/`: how the official catalog was extracted from the university's program PDFs

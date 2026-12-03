@@ -15,6 +15,8 @@ const Admissions = lazy(() => import("./pages/public/Admissions"));
 const Tuition = lazy(() => import("./pages/public/Tuition"));
 const About = lazy(() => import("./pages/public/About"));
 const Setup = lazy(() => import("./pages/public/Setup"));
+const Apply = lazy(() => import("./pages/public/Apply"));
+const Application = lazy(() => import("./pages/applicant/Application"));
 const ChangePassword = lazy(() => import("./pages/public/ChangePassword"));
 
 // Student portal
@@ -36,6 +38,7 @@ const AdminCourses = lazy(() => import("./pages/admin/Courses"));
 const Sections = lazy(() => import("./pages/admin/Sections"));
 const Gradebook = lazy(() => import("./pages/admin/Gradebook"));
 const AdminRequests = lazy(() => import("./pages/admin/Requests"));
+const Applications = lazy(() => import("./pages/admin/Applications"));
 const AdminFinance = lazy(() => import("./pages/admin/Finance"));
 const Announcements = lazy(() => import("./pages/admin/Announcements"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
@@ -65,6 +68,8 @@ export default function App() {
           </Route>
           <Route path="login" element={<Login />} />
           <Route path="setup" element={<Setup />} />
+          <Route path="apply" element={<Apply />} />
+          <Route path="applicant" element={<Application />} />
           <Route path="change-password" element={<ChangePassword />} />
 
           <Route path="student" element={<PortalLayout role="student" />}>
@@ -86,6 +91,7 @@ export default function App() {
             <Route path="courses" element={<AdminCourses />} />
             <Route path="sections" element={<Sections />} />
             <Route path="gradebook" element={<Gradebook />} />
+            <Route path="applications" element={<Applications />} />
             <Route path="requests" element={<AdminRequests />} />
             <Route path="finance" element={<AdminFinance />} />
             <Route path="announcements" element={<Announcements />} />

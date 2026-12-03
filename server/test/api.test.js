@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { before, describe, it } from "node:test";
 import request from "supertest";
 
-// Use a throw-away database for the test run.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "isd-test-"));
-process.env.DATABASE_FILE = path.join(dir, "test.db");
+// Use a throw-away in-memory PostgreSQL database for the test run.
+process.env.DATABASE_DIR = "memory://";
+delete process.env.DATABASE_URL;
 delete process.env.ANTHROPIC_API_KEY;
 
 let app;

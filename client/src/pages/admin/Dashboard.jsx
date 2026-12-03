@@ -26,7 +26,7 @@ function View({ d }) {
       <div className="stats">
         <Stat icon={Users} label="Active students" value={d.counts.students} tone="brand" />
         <Stat icon={Layers} label="Sections offered" value={d.counts.sections} hint={`${d.counts.registrations} registrations`} tone="purple" />
-        <Stat icon={ClipboardList} label="Pending requests" value={d.counts.pendingRequests} tone="warning" />
+        <Stat icon={ClipboardList} label="Pending requests" value={d.counts.pendingRequests} hint={`${d.counts.pendingApplications} new applications`} tone="warning" />
         <Stat icon={DollarSign} label="Collected this semester" value={money(d.counts.paymentsThisSemester)} tone="success" />
       </div>
       <div className="grid-2">

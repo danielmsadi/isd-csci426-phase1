@@ -45,7 +45,8 @@ export default function Admissions() {
               <p className="muted">Our team helps you choose a program and prepare your documents.</p>
               <p><Mail size={16} /> {contact.email}</p>
               <p><Phone size={16} /> {contact.phone}</p>
-              <Link to="/tuition" className="btn btn-primary btn-block">See tuition & fees</Link>
+              <Link to="/apply" className="btn btn-primary btn-block">Apply online</Link>
+              <Link to="/tuition" className="btn btn-ghost btn-block">See tuition & fees</Link>
             </div>
           </aside>
         </div>

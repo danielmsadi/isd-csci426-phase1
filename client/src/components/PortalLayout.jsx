@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen, CalendarDays, ClipboardList, CreditCard, FileText, GraduationCap, LayoutDashboard,
-  KeyRound, LogOut, Megaphone, Menu, NotebookPen, Settings, Sparkles, UserRound, Users, X, Layers, Globe,
+  KeyRound, LogOut, UserPlus, Megaphone, Menu, NotebookPen, Settings, Sparkles, UserRound, Users, X, Layers, Globe,
 } from "lucide-react";
 import Logo from "./Logo";
 import { Avatar, Spinner } from "./ui";
@@ -32,6 +32,7 @@ const NAV = {
       ["/admin/gradebook", "Gradebook", GraduationCap],
     ] },
     { title: "Operations", items: [
+      ["/admin/applications", "Applications", UserPlus],
       ["/admin/requests", "Requests", ClipboardList],
       ["/admin/finance", "Finance", CreditCard],
       ["/admin/announcements", "Announcements", Megaphone],

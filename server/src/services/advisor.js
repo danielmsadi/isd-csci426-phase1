@@ -22,15 +22,15 @@ How to answer:
 - You cannot register the student yourself; point them to the Registration page.`;
 
 /** Builds the factual context the model (or the rules engine) works from. */
-export function buildContext(student) {
-  const semester = currentSemester();
-  const history = getHistory(student.id);
-  const summary = academicSummary(student, history);
-  const audit = degreeAudit(student);
-  const offerings = eligibleOfferings(student);
-  const finance = financeSummary(student);
-  const recommendation = recommendCourses(student);
-  const path = graduationPlan(student);
+export async function buildContext(student) {
+  const semester = await currentSemester();
+  const history = await getHistory(student.id);
+  const summary = await academicSummary(student, history);
+  const audit = await degreeAudit(student);
+  const offerings = await eligibleOfferings(student);
+  const finance = await financeSummary(student);
+  const recommendation = await recommendCourses(student);
+  const path = await graduationPlan(student);
   return { student, semester, history, summary, audit, offerings, finance, recommendation, path };
 }
 
@@ -137,7 +137,7 @@ export function rulesReply(ctx, message) {
 }
 
 export async function advisorReply(student, history, message) {
-  const ctx = buildContext(student);
+  const ctx = await buildContext(student);
   if (!client) return { content: rulesReply(ctx, message), source: "rules" };
   try {
     const response = await client.beta.messages.create({

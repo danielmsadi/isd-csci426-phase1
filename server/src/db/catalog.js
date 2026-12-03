@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { deriveOfferedTerms, one, run, transaction } from "./index.js";
+import { deriveOfferedTerms, insertMany, one, transaction } from "./index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const programsJson = JSON.parse(fs.readFileSync(path.join(here, "data/programs.json"), "utf8"));
@@ -32,13 +32,10 @@ function creditRate(p, rates) {
   return rates[p.school][p.level];
 }
 
-export const catalogLoaded = () => Boolean(one("SELECT 1 FROM programs LIMIT 1"));
+export const catalogLoaded = async () => Boolean(await one("SELECT 1 FROM programs LIMIT 1"));
 
-/** Inserts the catalog. Expects empty catalog tables. */
-export function loadCatalog() {
-  transaction(() => {
-  // ── schools, programs, courses ──
-  for (const s of SCHOOLS) run("INSERT INTO schools VALUES (?, ?, ?, ?, ?, ?, ?)", ...s);
+/** Inserts the catalog in one transaction. Expects empty catalog tables. */
+export async function loadCatalog() {
   const rates = Object.fromEntries(SCHOOLS.map((s) => [s[0], { Undergraduate: s[5], Diploma: s[5], Graduate: s[6] }]));
 
   const courseRows = new Map();
@@ -52,32 +49,44 @@ export function loadCatalog() {
     cur?.courses.forEach(addCourse);
     cur?.plan.forEach((t) => t.courses.forEach(addCourse));
   }
-  for (const c of courseRows.values()) {
-    run("INSERT INTO courses (code, name, credits, department, description) VALUES (?, ?, ?, ?, ?)",
-      c.code, c.name, Number(c.credits) || 0, c.code.replace(/\d.*/, ""), c.description || null);
-  }
+
+  const prerequisites = [];
   for (const c of courseRows.values()) {
     const prereqs = new Set(String(c.prerequisites || "").split(/[-,\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean));
-    for (const p of prereqs) if (p !== c.code && courseRows.has(p)) run("INSERT OR IGNORE INTO course_prerequisites VALUES (?, ?)", c.code, p);
+    for (const p of prereqs) if (p !== c.code && courseRows.has(p)) prerequisites.push([c.code, p]);
   }
 
+  const programs = [];
+  const programCourses = new Map(); // "program|course" -> row, first category wins
+  const plan = [];
   for (const p of programsJson) {
     const cur = curricula[p.id] || { courses: [], plan: [] };
-    const rate = creditRate(p, rates);
-    run("INSERT INTO programs VALUES (?, ?, ?, ?, ?, ?, ?, ?)", p.id, p.school, p.name, cur.degree || null, p.level, p.credits, rate, cur.description || null);
-    for (const c of cur.courses) {
-      if (c.code) run("INSERT OR IGNORE INTO program_courses VALUES (?, ?, ?)", p.id, c.code.toUpperCase(), c.category || "Major Requirements");
-    }
+    programs.push([p.id, p.school, p.name, cur.degree || null, p.level, p.credits, creditRate(p, rates), cur.description || null]);
+    const addProgramCourse = (code, category) => {
+      const key = `${p.id}|${code}`;
+      if (!programCourses.has(key)) programCourses.set(key, [p.id, code, category]);
+    };
+    for (const c of cur.courses) if (c.code) addProgramCourse(c.code.toUpperCase(), c.category || "Major Requirements");
     cur.plan.forEach((term, i) => {
       const label = `${term.year} · ${term.semester.replace(" Semester", "")}`;
       for (const c of term.courses) {
-        if (c.code) run("INSERT OR IGNORE INTO program_courses VALUES (?, ?, ?)", p.id, c.code.toUpperCase(), "Major Requirements");
-        run("INSERT INTO program_plan (program_id, term_no, term_label, course_code, title, credits) VALUES (?, ?, ?, ?, ?, ?)",
-          p.id, i + 1, label, c.code ? c.code.toUpperCase() : null, c.name, Number(c.credits) || 3);
+        if (c.code) addProgramCourse(c.code.toUpperCase(), "Major Requirements");
+        plan.push([p.id, i + 1, label, c.code ? c.code.toUpperCase() : null, c.name, Number(c.credits) || 3]);
       }
     });
   }
 
+  await transaction(async () => {
+    await insertMany("schools", ["id", "name", "short_name", "description", "disciplines", "rate_undergrad", "rate_graduate"], SCHOOLS);
+    await insertMany(
+      "courses",
+      ["code", "name", "credits", "department", "description"],
+      [...courseRows.values()].map((c) => [c.code, c.name, Number(c.credits) || 0, c.code.replace(/\d.*/, ""), c.description || null]),
+    );
+    await insertMany("course_prerequisites", ["course_code", "prereq_code"], prerequisites, "ON CONFLICT DO NOTHING");
+    await insertMany("programs", ["id", "school_id", "name", "degree", "level", "credits", "credit_rate", "description"], programs);
+    await insertMany("program_courses", ["program_id", "course_code", "category"], [...programCourses.values()]);
+    await insertMany("program_plan", ["program_id", "term_no", "term_label", "course_code", "title", "credits"], plan);
+    await deriveOfferedTerms();
   });
-  deriveOfferedTerms();
 }

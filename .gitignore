@@ -32,7 +32,7 @@ coverage/
 .DS_Store
 Thumbs.db
 
-# SQLite database (re-create with `npm run seed`)
+# Local database files (re-create with `npm run setup` or `npm run demo`)
 server/data/
 *.db
 *.db-wal

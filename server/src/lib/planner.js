@@ -15,7 +15,7 @@
  */
 import { all } from "../db/index.js";
 import { today } from "./http.js";
-import { academicSummary, currentSemester, electiveNeeds, getHistory, prerequisitesOf, programCourseMap } from "./academic.js";
+import { academicSummary, currentSemester, electiveNeeds, getHistory, prerequisiteMap, programCourseMap } from "./academic.js";
 
 export const TERMS = ["Fall", "Spring", "Summer"];
 const DEFAULT_LIMIT = { Fall: 18, Spring: 18, Summer: 9 };
@@ -70,14 +70,15 @@ function chainLengths(remaining, prereqs) {
   return new Map([...remaining].map((c) => [c, { chain: height(c), unlocks: unlocks(c) }]));
 }
 
-export function graduationPlan(student, { includeSummer = true } = {}) {
-  const history = getHistory(student.id);
-  const summary = academicSummary(student, history);
-  const program = programCourseMap(student.program_id);
-  const semester = currentSemester();
+export async function graduationPlan(student, { includeSummer = true } = {}) {
+  const history = await getHistory(student.id);
+  const summary = await academicSummary(student, history);
+  const program = await programCourseMap(student.program_id);
+  const prereqMap = await prerequisiteMap();
+  const semester = await currentSemester();
   const now = today();
 
-  const planRows = all(
+  const planRows = await all(
     "SELECT term_no, course_code AS code, title, credits FROM program_plan WHERE program_id = ? ORDER BY term_no, id",
     student.program_id,
   );
@@ -93,17 +94,17 @@ export function graduationPlan(student, { includeSummer = true } = {}) {
   const remaining = new Set(requiredCodes.filter((c) => program.has(c) && !done.has(c)));
 
   const info = new Map(
-    all("SELECT code, name, credits, offered_terms FROM courses").map((c) => [c.code, { ...c, terms: c.offered_terms.split(",") }]),
+    (await all("SELECT code, name, credits, offered_terms FROM courses")).map((c) => [c.code, { ...c, terms: c.offered_terms.split(",") }]),
   );
   const prereqs = new Map(
-    [...remaining].map((c) => [c, prerequisitesOf(c).filter((p) => program.has(p) && !summary.passed.has(p))]),
+    [...remaining].map((c) => [c, (prereqMap.get(c) || []).filter((p) => program.has(p) && !summary.passed.has(p))]),
   );
   const priority = chainLengths(remaining, prereqs);
 
   // Elective slots still open, each one course of ~3 credits.
   let electives = [];
   if (planRows.some((r) => !r.code)) {
-    const needs = electiveNeeds(student, summary, program);
+    const needs = await electiveNeeds(student, summary, program);
     const slotCredits = (general) => planRows.find((r) => !r.code && isGeneral(r.title) === general)?.credits || 3;
     electives = [
       ...Array.from({ length: needs.general }, () => ({ title: "General Education Elective", credits: slotCredits(true) })),
@@ -125,7 +126,7 @@ export function graduationPlan(student, { includeSummer = true } = {}) {
   if (semester && now <= semester.drop_deadline) {
     cursor = termOf(semester);
     const open = new Set(
-      all("SELECT DISTINCT course_code FROM sections WHERE semester_id = ? AND status = 'open'", semester.id).map((r) => r.course_code),
+      (await all("SELECT DISTINCT course_code FROM sections WHERE semester_id = ? AND status = 'open'", semester.id)).map((r) => r.course_code),
     );
     first = { semester, open, used: summary.currentCredits, registrationOpen: now <= semester.registration_end };
   } else if (semester) {
@@ -218,12 +219,13 @@ export function graduationPlan(student, { includeSummer = true } = {}) {
 }
 
 /** Priority helpers reused by this semester's recommendations. */
-export function chainPriority(student) {
-  const summary = academicSummary(student);
-  const program = programCourseMap(student.program_id);
+export async function chainPriority(student) {
+  const summary = await academicSummary(student);
+  const program = await programCourseMap(student.program_id);
+  const prereqMap = await prerequisiteMap();
   const remaining = new Set([...program.keys()].filter((c) => !summary.passed.has(c)));
   const prereqs = new Map(
-    [...remaining].map((c) => [c, prerequisitesOf(c).filter((p) => program.has(p) && !summary.passed.has(p))]),
+    [...remaining].map((c) => [c, (prereqMap.get(c) || []).filter((p) => program.has(p) && !summary.passed.has(p))]),
   );
   return chainLengths(remaining, prereqs);
 }

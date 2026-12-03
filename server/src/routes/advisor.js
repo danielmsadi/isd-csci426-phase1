@@ -20,12 +20,12 @@ const limiter = rateLimit({
 const historyOf = (id) =>
   all("SELECT id, role, content, source, created_at FROM advisor_messages WHERE student_id = ? ORDER BY id", id);
 
-router.get("/", (req, res) => {
-  const student = getStudent(req.user.id);
-  const ctx = buildContext(student);
+router.get("/", async (req, res) => {
+  const student = await getStudent(req.user.id);
+  const ctx = await buildContext(student);
   res.json({
     aiEnabled: aiEnabled(),
-    messages: historyOf(student.id),
+    messages: await historyOf(student.id),
     recommendation: ctx.recommendation,
     summary: { ...ctx.summary, passed: undefined, current: undefined },
     hold: ctx.finance.hold && !ctx.finance.registrationOverride,
@@ -34,16 +34,16 @@ router.get("/", (req, res) => {
 
 router.post("/", limiter, async (req, res) => {
   const { message } = parse(z.object({ message: z.string().trim().min(1).max(2000) }), req.body);
-  const student = getStudent(req.user.id);
-  const history = historyOf(student.id);
+  const student = await getStudent(req.user.id);
+  const history = await historyOf(student.id);
   const reply = await advisorReply(student, history, message);
-  run("INSERT INTO advisor_messages (student_id, role, content) VALUES (?, 'user', ?)", student.id, message);
-  run("INSERT INTO advisor_messages (student_id, role, content, source) VALUES (?, 'assistant', ?, ?)", student.id, reply.content, reply.source);
-  res.json({ messages: historyOf(student.id) });
+  await run("INSERT INTO advisor_messages (student_id, role, content) VALUES (?, 'user', ?)", student.id, message);
+  await run("INSERT INTO advisor_messages (student_id, role, content, source) VALUES (?, 'assistant', ?, ?)", student.id, reply.content, reply.source);
+  res.json({ messages: await historyOf(student.id) });
 });
 
-router.delete("/", (req, res) => {
-  run("DELETE FROM advisor_messages WHERE student_id = ?", req.user.id);
+router.delete("/", async (req, res) => {
+  await run("DELETE FROM advisor_messages WHERE student_id = ?", req.user.id);
   res.status(204).end();
 });
 

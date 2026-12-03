@@ -1,10 +1,12 @@
-# One-click deployment on Render (https://render.com) — "New → Blueprint", pick this repository.
-# The SQLite database lives on a persistent disk, so data survives restarts and redeploys.
+# Backend on Render (https://render.com): "New → Blueprint", pick this repository.
+# Creates the Node.js API (free web service) and a free PostgreSQL database.
+# The website itself is published on GitHub Pages (.github/workflows/pages.yml),
+# and this service also serves a copy of it at its own address.
 services:
   - type: web
     name: liu-portal
     runtime: node
-    plan: starter            # a persistent disk needs a paid instance
+    plan: free
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
@@ -15,13 +17,29 @@ services:
         value: "24"
       - key: JWT_SECRET
         generateValue: true
-      - key: DATABASE_FILE
-        value: /var/data/university.db
+      - key: DATABASE_URL
+        fromDatabase:
+          name: liu-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "false"       # Render's internal network; set "true" for an external database URL
+      - key: CORS_ORIGIN
+        value: https://danielmsadi.github.io
+      - key: SITE_URL
+        value: https://danielmsadi.github.io/isd-csci426-phase1
       - key: TIME_ZONE
         value: Asia/Beirut
       - key: ANTHROPIC_API_KEY
-        sync: false          # optional: paste a key in the dashboard to enable Claude
-    disk:
-      name: data
-      mountPath: /var/data
-      sizeGB: 1
+        sync: false          # optional: enables Claude in the AI advisor
+      - key: SMTP_HOST
+        sync: false          # optional: email notifications (e.g. smtp.gmail.com)
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+
+databases:
+  - name: liu-db
+    plan: free
+    databaseName: university
+    user: liu
