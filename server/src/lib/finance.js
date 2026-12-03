@@ -10,19 +10,19 @@ function splitInFour(total) {
 }
 
 /** Statement for one semester: charges, four installments, payments and penalties. */
-export function semesterStatement(student, semester, today = todayIso()) {
-  const { credits, tuition: gross, aid: aidAmount, rate, aidPercent } = one(
+export async function semesterStatement(student, semester, today = todayIso()) {
+  const { credits, tuition: gross, aid: aidAmount, rate, aidPercent } = await one(
     `SELECT COALESCE(SUM(c.credits), 0) AS credits,
             COALESCE(SUM(c.credits * e.credit_rate), 0) AS tuition,
             COALESCE(SUM(c.credits * e.credit_rate * e.aid_percent / 100.0), 0) AS aid,
-            MAX(e.credit_rate) AS rate, MAX(e.aid_percent) AS aidPercent
+            MAX(e.credit_rate) AS rate, MAX(e.aid_percent) AS "aidPercent"
        FROM enrollments e JOIN sections sec ON sec.id = e.section_id
        JOIN courses c ON c.code = sec.course_code
       WHERE e.student_id = ? AND sec.semester_id = ? AND e.status != 'dropped'`,
     student.id,
     semester.id,
   );
-  const payments = all(
+  const payments = await all(
     "SELECT * FROM payments WHERE student_id = ? AND semester_id = ? ORDER BY created_at",
     student.id,
     semester.id,
@@ -73,8 +73,8 @@ export function semesterStatement(student, semester, today = todayIso()) {
 }
 
 /** Applies a new aid percentage to the student's current-semester registrations (past bills stay as they were). */
-export function applyAidToCurrentSemester(studentId, percent) {
-  run(
+export async function applyAidToCurrentSemester(studentId, percent) {
+  await run(
     `UPDATE enrollments SET aid_percent = ?
       WHERE student_id = ? AND status = 'registered'
         AND section_id IN (SELECT id FROM sections WHERE semester_id = (SELECT id FROM semesters WHERE is_current = 1))`,
@@ -82,10 +82,12 @@ export function applyAidToCurrentSemester(studentId, percent) {
   );
 }
 
-export function financeSummary(student, today = todayIso()) {
-  const statements = all("SELECT * FROM semesters ORDER BY start_date DESC")
-    .map((sem) => semesterStatement(student, sem, today))
-    .filter((s) => s.total > 0 || s.paid > 0);
+export async function financeSummary(student, today = todayIso()) {
+  const statements = [];
+  for (const sem of await all("SELECT * FROM semesters ORDER BY start_date DESC")) {
+    const statement = await semesterStatement(student, sem, today);
+    if (statement.total > 0 || statement.paid > 0) statements.push(statement);
+  }
   const balance = round2(statements.reduce((s, x) => s + x.balance, 0));
   const overdue = round2(statements.reduce((s, x) => s + x.overdue, 0));
   return {

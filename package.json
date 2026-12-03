@@ -2,7 +2,7 @@
   "name": "isd-university-portal",
   "version": "2.0.0",
   "private": true,
-  "description": "University portal with an AI academic advisor — React client, Node.js/Express API, SQLite database.",
+  "description": "University portal with an AI academic advisor — React client, Node.js/Express API, PostgreSQL database.",
   "workspaces": ["client", "server"],
   "engines": { "node": ">=22.13" },
   "scripts": {

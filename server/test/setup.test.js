@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { before, describe, it } from "node:test";
 import request from "supertest";
 
 // A fresh installation: only the official catalog, no people or records.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "isd-setup-"));
-process.env.DATABASE_FILE = path.join(dir, "fresh.db");
+process.env.DATABASE_DIR = "memory://";
+delete process.env.DATABASE_URL;
 delete process.env.ANTHROPIC_API_KEY;
 
 let app;
 before(async () => {
   const { ensureCatalog } = await import("../src/db/setup.js");
-  ensureCatalog();
+  await ensureCatalog();
   const { createApp } = await import("../src/app.js");
   app = createApp();
 });
@@ -21,7 +18,7 @@ before(async () => {
 describe("fresh installation", () => {
   it("starts with the catalog and no invented records", async () => {
     const { one } = await import("../src/db/index.js");
-    const c = one(`SELECT (SELECT COUNT(*) FROM programs) AS programs, (SELECT COUNT(*) FROM users) AS users,
+    const c = await one(`SELECT (SELECT COUNT(*) FROM programs) AS programs, (SELECT COUNT(*) FROM users) AS users,
                           (SELECT COUNT(*) FROM semesters) AS semesters, (SELECT COUNT(*) FROM sections) AS sections,
                           (SELECT COUNT(*) FROM announcements) AS announcements`);
     assert.ok(c.programs > 0);
@@ -102,12 +99,12 @@ describe("fresh installation", () => {
     });
     const sec = await admin.post("/api/admin/sections").send({ semesterId: past.body.id, courseCode: "CSCI250", sectionNo: "01", days: "TR", startTime: "08:00", endTime: "09:15", capacity: 30 });
     await admin.post(`/api/admin/sections/${sec.body.id}/students`).send({ studentNo: s.body.studentNo });
-    const before = financeSummary(getStudent(s.body.id)).statements.find((x) => x.semesterId === past.body.id).total;
+    const before = (await financeSummary(await getStudent(s.body.id))).statements.find((x) => x.semesterId === past.body.id).total;
     await admin.patch(`/api/admin/students/${s.body.id}`).send({ aidPercent: 50 });
-    run("UPDATE programs SET credit_rate = credit_rate + 100 WHERE id = 'arts-sciences-computer-science'");
-    const after = financeSummary(getStudent(s.body.id)).statements.find((x) => x.semesterId === past.body.id).total;
+    await run("UPDATE programs SET credit_rate = credit_rate + 100 WHERE id = 'arts-sciences-computer-science'");
+    const after = (await financeSummary(await getStudent(s.body.id))).statements.find((x) => x.semesterId === past.body.id).total;
     assert.equal(after, before);
-    assert.ok(one("SELECT credit_rate FROM enrollments WHERE student_id = ?", s.body.id).credit_rate > 0);
+    assert.ok((await one("SELECT credit_rate FROM enrollments WHERE student_id = ?", s.body.id)).credit_rate > 0);
   });
 });
 
@@ -119,10 +116,10 @@ describe("graduation planner", () => {
     assert.deepEqual(nextTerm({ term: "Fall", year: 2026 }), { term: "Spring", year: 2027 });
     assert.deepEqual(nextTerm({ term: "Spring", year: 2027 }, false), { term: "Fall", year: 2027 });
 
-    const id = one("SELECT user_id FROM students WHERE program_id = 'arts-sciences-computer-science' ORDER BY user_id DESC").user_id;
-    const student = getStudent(id);
-    const withSummer = graduationPlan(student);
-    const noSummer = graduationPlan(student, { includeSummer: false });
+    const id = (await one("SELECT user_id FROM students WHERE program_id = 'arts-sciences-computer-science' ORDER BY user_id DESC")).user_id;
+    const student = await getStudent(id);
+    const withSummer = await graduationPlan(student);
+    const noSummer = await graduationPlan(student, { includeSummer: false });
     assert.ok(withSummer.graduation, "a complete path exists");
     assert.equal(withSummer.unplaced.length, 0);
     const when = (name) => Number(name.match(/\d{4}/)[0]) * 3 + ["Spring", "Summer", "Fall"].findIndex((t) => name.includes(t));
@@ -135,9 +132,9 @@ describe("graduation planner", () => {
     for (const t of withSummer.terms) {
       assert.ok(t.credits <= t.maxCredits, `${t.name} within the credit limit`);
       for (const c of t.courses.filter((x) => x.code && !x.registered)) {
-        const offered = one("SELECT offered_terms FROM courses WHERE code = ?", c.code).offered_terms.split(",");
+        const offered = (await one("SELECT offered_terms FROM courses WHERE code = ?", c.code)).offered_terms.split(",");
         if (!t.current) assert.ok(offered.includes(t.term), `${c.code} offered in ${t.term}`);
-        for (const { prereq_code: p } of all("SELECT prereq_code FROM course_prerequisites WHERE course_code = ?", c.code)) {
+        for (const { prereq_code: p } of await all("SELECT prereq_code FROM course_prerequisites WHERE course_code = ?", c.code)) {
           if (termIndex.has(p)) assert.ok(termIndex.get(p) < termIndex.get(c.code), `${p} before ${c.code}`);
         }
       }
@@ -156,7 +153,7 @@ describe("go-live safeguards", () => {
 
   it("keeps an audit trail of sensitive actions", async () => {
     const { all } = await import("../src/db/index.js");
-    const actions = new Set(all("SELECT action FROM audit_log").map((r) => r.action));
+    const actions = new Set((await all("SELECT action FROM audit_log")).map((r) => r.action));
     for (const a of ["student.create", "student.update", "section.add-student"]) assert.ok(actions.has(a), a);
   });
 });
