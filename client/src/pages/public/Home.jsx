@@ -193,7 +193,7 @@ export default function Home() {
             <p>Talk to admissions today, or sign in to the student portal to plan your next semester.</p>
           </div>
           <div className="hero-actions">
-            <Link to="/admissions" className="btn btn-gold btn-lg">Apply now</Link>
+            <Link to="/apply" className="btn btn-gold btn-lg">Apply now</Link>
             <Link to="/login" className="btn btn-glass btn-lg">Student portal</Link>
           </div>
         </div>

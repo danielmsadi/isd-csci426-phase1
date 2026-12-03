@@ -11,7 +11,21 @@ if (isProduction && !process.env.JWT_SECRET) {
 export const config = {
   port: Number(process.env.PORT) || 4000,
   isProduction,
-  dbFile: process.env.DATABASE_FILE || path.resolve(here, "../data/university.db"),
+  // PostgreSQL server (Render, Railway, local). Empty = embedded PostgreSQL (PGlite) in dbDir.
+  databaseUrl: process.env.DATABASE_URL || "",
+  databaseSsl: process.env.DATABASE_SSL ? process.env.DATABASE_SSL === "true" : isProduction,
+  dbDir: process.env.DATABASE_DIR || path.resolve(here, "../data/pgdata"),
+  // Websites on another address that may call the API (e.g. the GitHub Pages frontend).
+  corsOrigins: (process.env.CORS_ORIGIN || "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean),
+  // Outgoing email (optional). Without SMTP_HOST, emails are written to the server log.
+  smtp: {
+    host: process.env.SMTP_HOST || "",
+    port: Number(process.env.SMTP_PORT) || 587,
+    user: process.env.SMTP_USER || "",
+    pass: process.env.SMTP_PASS || "",
+    from: process.env.MAIL_FROM || "LIU Portal <no-reply@liu.edu.lb>",
+  },
+  siteUrl: (process.env.SITE_URL || "http://localhost:5173").replace(/\/$/, ""),
   jwtSecret: process.env.JWT_SECRET || "dev-only-secret-change-me",
   sessionHours: 8,
   // Deadlines and due dates are calendar days on the university's clock.

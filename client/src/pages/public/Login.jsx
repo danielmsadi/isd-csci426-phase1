@@ -61,6 +61,7 @@ export default function Login() {
             </Field>
             <Button type="submit" size="lg" loading={busy} className="btn-block">Sign in</Button>
           </form>
+          <p className="muted small center">New to LIU? <Link to="/apply">Apply online and create your account</Link></p>
         </div>
       </div>
     </div>

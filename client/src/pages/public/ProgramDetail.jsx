@@ -115,9 +115,12 @@ function Detail({ program, courses, plan, tab, setTab }) {
         <div className="callout">
           <div>
             <h3>Interested in {program.name}?</h3>
-            <p className="muted">Check the admission requirements, then contact the admissions office of your nearest campus.</p>
+            <p className="muted">Check the admission requirements, then apply online in a few minutes.</p>
           </div>
-          <Link to="/admissions" className="btn btn-primary">Admission requirements</Link>
+          <div className="row-gap">
+            <Link to="/admissions" className="btn btn-ghost">Admission requirements</Link>
+            <Link to={`/apply?program=${program.id}`} className="btn btn-primary">Apply to this program</Link>
+          </div>
         </div>
       </section>
     </>
