@@ -3,16 +3,16 @@
 ## Overview
 
 ```
-┌──────────────────────┐   /api (JSON, cookie session)   ┌──────────────────────────┐
-│  client/  (React 19) │ ───────────────────────────────▶ │  server/  (Express 5)    │
-│  Vite · React Router │                                  │  routes → lib → SQLite   │
-│  one CSS design sys. │ ◀─────────────────────────────── │  services/advisor.js ──▶ Claude API (optional)
-└──────────────────────┘                                  └──────────────────────────┘
+┌──────────────────────┐  /api (JSON, cookie or Bearer)  ┌──────────────────────────┐      ┌──────────────┐
+│  client/  (React 19) │ ───────────────────────────────▶ │  server/  (Express 5)    │ ───▶ │  PostgreSQL  │
+│  Vite · React Router │                                  │  routes → lib → db       │      └──────────────┘
+│  GitHub Pages        │ ◀─────────────────────────────── │  Render (Node.js)        │ ───▶ Claude API (optional)
+└──────────────────────┘                                  └──────────────────────────┘ ───▶ SMTP email (optional)
 ```
 
-- **client/** is a single-page app. In development Vite runs on port 5173 and proxies `/api` to the API on port 4000. In production `npm run build` creates `client/dist`, and Express serves it, so the whole system runs as one Node process.
+- **client/** is a single-page app. In development Vite runs on port 5173 and proxies `/api` to the API on port 4000. Online it is published on **GitHub Pages** (`.github/workflows/pages.yml`) and calls the API on Render through `VITE_API_URL`; the session token is then sent as a `Bearer` header. Express can also serve the built site itself, so the whole system can run as one Node process.
 - **server/** is a REST API. Each route file only reads the request, calls the business rules in `src/lib`, and returns JSON. All rules (prerequisites, time clashes, credit limits, holds, GPA, tuition, installments, penalties) live in the server, never in the browser.
-- **Database**: SQLite through Node's built-in `node:sqlite` driver, so there is nothing to install. The schema is in `server/src/db/schema.sql`.
+- **Database**: PostgreSQL. `server/src/db/index.js` connects with `pg` when `DATABASE_URL` is set (Render's database, or PostgreSQL installed on your PC), otherwise it starts PGlite, the PostgreSQL engine embedded in Node, so a fresh clone runs with nothing to install. The schema (tables, foreign keys, CHECK constraints, indexes and one PL/pgSQL trigger) is in `server/src/db/schema.sql` and is applied at every start (all statements are idempotent).
 
 ## Folder map
 
@@ -27,10 +27,11 @@ client/src
 server/src
   app.js               Express app (security headers, JSON, cookies, routes, errors)
   db/                  schema.sql, index.js (connection), catalog.js (official catalog), setup.js (first install), demo.js (optional sample data), data/*.json (curricula)
-  middleware/auth.js   JWT in an httpOnly cookie, role guard
+  middleware/auth.js   JWT (httpOnly cookie or Bearer header), role guard (RBAC)
   lib/                 academic.js (audit, eligibility, recommendations), finance.js, grades.js
-  routes/              auth, public, student, advisor, admin
+  routes/              auth (login, signup), public, applicant, student, advisor, admin
   services/advisor.js  AI advisor (Claude + rules fallback)
+  services/mail.js     email notifications (SMTP, or the server log)
 server/test            API + rules tests (node:test + supertest)
 ```
 
@@ -47,6 +48,9 @@ erDiagram
   SEMESTERS ||--o{ SECTIONS : schedules
   INSTRUCTORS ||--o{ SECTIONS : teaches
   USERS ||--o| STUDENTS : "is a"
+  USERS ||--o| APPLICATIONS : "applies with"
+  PROGRAMS ||--o{ APPLICATIONS : "applied to"
+  USERS ||--o{ AUDIT_LOG : "acted"
   PROGRAMS ||--o{ STUDENTS : enrolls
   STUDENTS ||--o{ ENROLLMENTS : registers
   SECTIONS ||--o{ ENROLLMENTS : contains
@@ -57,6 +61,16 @@ erDiagram
 ```
 
 Tuition is **not stored**: it is calculated from registered credits × the program's credit rate, minus aid, plus the registration fee. Dropping a course therefore refunds it automatically, and balances can never drift out of sync with registrations.
+
+## Roles (RBAC)
+
+| Role | How the account is created | What it can use |
+|---|---|---|
+| `applicant` | Signs up on `/apply` with the application form | `/api/applicant`: their own application status |
+| `student` | An accepted application, or created by the registrar | `/api/student`: registration, schedule, grades, degree audit, finance, requests, AI advisor (own records only) |
+| `admin` | The first one on `/setup`, others in Settings → Administrators | `/api/admin`: everything in the admin portal |
+
+`requireRole(...)` in `server/src/middleware/auth.js` guards each area; the role is read from the database at every request, so an accepted applicant becomes a student immediately.
 
 ## Business rules (server-enforced)
 
@@ -77,6 +91,7 @@ Tuition is **not stored**: it is calculated from registered credits × the progr
 | Graduation plan | Remaining courses are placed term by term, each only after its prerequisites and only in a term it is offered in (from the official study plans; editable per course). Courses heading the longest prerequisite chains and courses offered in one term only go first. Limits: the semester's own, else 18 (Fall/Spring) and 9 (Summer) |
 | Holds | Any overdue amount blocks registration (unless the admin sets an override) and hides grades |
 | Requests | Approved aid changes the aid % for the current semester onward; approved major change moves the student to the new program |
+| Admissions | Sign-up validates every field (email, password strength, phone, date of birth, campus, program); one account per email; an application is decided once. Accepting it creates the student record with a new student ID |
 | Accounts | New and reset accounts get a temporary password that must be changed at first sign-in; student IDs are admission year + running number |
 
 ## AI advisor
@@ -90,11 +105,15 @@ Conversation history is stored in `advisor_messages`, so a student can come back
 
 ## Security
 
-- Passwords are hashed with bcrypt; sessions are signed JWTs in an `httpOnly`, `SameSite=Lax` cookie.
+- Passwords are hashed with bcrypt; sessions are signed JWTs in an `httpOnly`, `SameSite=Lax` cookie, or sent as a `Bearer` header by the GitHub Pages site. Only origins listed in `CORS_ORIGIN` may call the API from another address.
 - Every `/api/student` and `/api/admin` route checks the role on the server; students can only ever read their own records.
-- Input is validated with zod; SQL uses parameterised statements only.
+- Input is validated with zod (field-by-field messages) and again by database constraints; SQL uses parameterised statements only. Database errors such as a duplicate or a badly formed id are answered with a clear 400/409 instead of a server error.
 - Sign-in allows 10 failed attempts per account and address every 15 minutes (successful sign-ins don't count, so a campus network sharing one address is never locked out); the advisor is limited per student; Helmet sets security headers, including a Content Security Policy.
 - Changing or resetting a password signs out every other session; suspending a student ends their access immediately.
 - The first administrator is created on a one-time `/setup` page that locks itself once an administrator exists.
 - Every grade change, publication, payment, request decision, account change and course drop is written to `audit_log` and shown in **Settings → Activity log**.
-- `npm run backup` writes a consistent copy of the live database (`VACUUM INTO`) without stopping the site.
+- `npm run backup` writes every table to a dated JSON file without stopping the site (on Render, the provider's database backups and `pg_dump` also apply).
+
+## Email notifications
+
+`server/src/services/mail.js` sends emails with nodemailer when `SMTP_HOST` is set: application received, admission decision, request decision, grade published and payment received. Without SMTP settings each email is printed in the server log, so development needs no mail account.
