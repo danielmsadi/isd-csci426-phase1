@@ -1,46 +1,44 @@
 import { time } from "../lib/format";
 
-const DAYS = [["M", "Mon"], ["T", "Tue"], ["W", "Wed"], ["R", "Thu"], ["F", "Fri"]];
-const START = 8 * 60;
-const END = 18 * 60;
+const WEEK = [["M", "Mon"], ["T", "Tue"], ["W", "Wed"], ["R", "Thu"], ["F", "Fri"]];
 const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-const COLORS = ["#2563eb", "#0d9488", "#9333ea", "#ea580c", "#db2777", "#0891b2", "#65a30d", "#c2410c"];
+const COLORS = ["#2453d6", "#0d9488", "#9333ea", "#ea580c", "#db2777", "#0891b2", "#65a30d", "#c2410c"];
 
-/** Weekly timetable. items: [{ code, name, days, start_time, end_time, room, preview? }] */
+/** The same course keeps the same color in every list and calendar on the page. */
+export const courseColor = (i) => COLORS[i % COLORS.length];
+
+/** Weekly timetable, cut to the hours that have classes. items: [{ code, name, days, start_time, end_time, room }] */
 export default function WeekCalendar({ items }) {
-  const color = new Map(items.map((it, i) => [it.code, COLORS[i % COLORS.length]]));
-  const hours = Array.from({ length: (END - START) / 60 + 1 }, (_, i) => 8 + i);
+  const color = new Map(items.map((it, i) => [it.code, courseColor(i)]));
+  const days = items.some((it) => it.days.includes("S")) ? [...WEEK, ["S", "Sat"]] : WEEK;
+  const first = Math.floor(Math.min(...items.map((it) => toMin(it.start_time))) / 60);
+  const last = Math.max(first + 5, Math.ceil(Math.max(...items.map((it) => toMin(it.end_time))) / 60));
+  const hours = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  const at = (minutes) => `${((minutes - first * 60) / ((last - first) * 60)) * 100}%`;
   return (
-    <div className="calendar" role="table" aria-label="Weekly schedule">
+    <div className="calendar" role="group" aria-label="Weekly schedule" style={{ "--days": days.length, "--hours": last - first }}>
       <div className="cal-head">
         <span />
-        {DAYS.map(([, label]) => <span key={label}>{label}</span>)}
+        {days.map(([, label]) => <span key={label}>{label}</span>)}
       </div>
       <div className="cal-body">
         <div className="cal-hours">
-          {hours.map((h) => <span key={h} style={{ top: `${((h * 60 - START) / (END - START)) * 100}%` }}>{h <= 12 ? h : h - 12}{h < 12 ? "am" : "pm"}</span>)}
+          {hours.map((h) => <span key={h} style={{ top: at(h * 60) }}>{h <= 12 ? h : h - 12}{h < 12 ? "am" : "pm"}</span>)}
         </div>
-        {DAYS.map(([d]) => (
+        {days.map(([d]) => (
           <div key={d} className="cal-col">
-            {hours.map((h) => <i key={h} style={{ top: `${((h * 60 - START) / (END - START)) * 100}%` }} />)}
-            {items
-              .filter((it) => it.days.includes(d))
-              .map((it) => {
-                const top = ((toMin(it.start_time) - START) / (END - START)) * 100;
-                const height = ((toMin(it.end_time) - toMin(it.start_time)) / (END - START)) * 100;
-                return (
-                  <div
-                    key={it.code + d}
-                    className={`cal-block ${it.preview ? "is-preview" : ""}`}
-                    style={{ top: `${top}%`, height: `${height}%`, "--c": color.get(it.code) }}
-                    title={`${it.code} ${it.name}`}
-                  >
-                    <strong>{it.code}</strong>
-                    <span>{time(it.start_time)}</span>
-                    {it.room && <span className="cal-room">{it.room}</span>}
-                  </div>
-                );
-              })}
+            {hours.map((h) => <i key={h} style={{ top: at(h * 60) }} />)}
+            {items.filter((it) => it.days.includes(d)).map((it) => (
+              <div
+                key={it.code}
+                className="cal-block"
+                style={{ top: at(toMin(it.start_time)), height: `calc(${at(toMin(it.end_time))} - ${at(toMin(it.start_time))})`, "--c": color.get(it.code) }}
+                title={`${it.code} ${it.name} · ${time(it.start_time)}–${time(it.end_time)}`}
+              >
+                <strong>{it.name}</strong>
+                <span>{time(it.start_time)}{it.room && <span className="cal-room"> · {it.room}</span>}</span>
+              </div>
+            ))}
           </div>
         ))}
       </div>

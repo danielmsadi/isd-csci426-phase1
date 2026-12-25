@@ -1,11 +1,18 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { GraduationPath } from "../../components/Planner";
 import { CheckCircle2, Circle, Clock, XCircle } from "lucide-react";
+import { GraduationPath } from "../../components/Planner";
 import { useApi } from "../../lib/useApi";
-import { Badge, Card, Load, PageHeader, Progress, Tabs } from "../../components/ui";
+import { Badge, Disclosure, Focus, Load, PageHeader, Ring, Tabs } from "../../components/ui";
+import { plural } from "../../lib/format";
 
-const ICONS = { completed: CheckCircle2, "in-progress": Clock, failed: XCircle, remaining: Circle, elective: Circle };
+const STATUS = {
+  completed: [CheckCircle2, "Passed"],
+  "in-progress": [Clock, "Taking now"],
+  failed: [XCircle, "Retake"],
+  remaining: [Circle, "To do"],
+  elective: [Circle, "Your choice"],
+};
 
 export default function Degree() {
   const state = useApi("/student/degree");
@@ -22,82 +29,55 @@ function View({ d, tab, setTab }) {
     for (const row of d.plan) map.set(row.term_no, { label: row.term_label, items: [...(map.get(row.term_no)?.items || []), row] });
     return [...map.values()];
   }, [d.plan]);
+  const left = Math.max(0, summary.requiredCredits - summary.earnedCredits);
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Degree progress" description="Your study plan and every curriculum requirement, with live status." />
-      <Card>
-        <div className="degree-head">
-          <div>
-            <p className="stat-label">Credits earned</p>
-            <p className="big-number">{summary.earnedCredits}<span>/{summary.requiredCredits}</span></p>
-          </div>
-          <div className="grow">
-            <Progress value={summary.progress} tone="success" />
-            <div className="legend">
-              {["completed", "in-progress", "failed", "remaining"].map((s) => {
-                const Icon = ICONS[s];
-                return <span key={s} className={`status-${s}`}><Icon size={14} /> {s.replace("-", " ")}</span>;
-              })}
-            </div>
-          </div>
-          <div className="right">
-            <p className="stat-label">GPA</p>
-            <p className="big-number">{summary.gpa?.toFixed(2) ?? "—"}</p>
-          </div>
-        </div>
-      </Card>
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "path", label: "Fastest path to graduation" }, { value: "plan", label: "Official study plan" }, { value: "requirements", label: "All requirements" }]} />
-      {tab === "path" ? (
-        <GraduationPath />
-      ) : tab === "plan" ? (
-        <div className="plan-grid">
-          {terms.map((t) => (
-            <div key={t.label} className="plan-term">
-              <header><strong>{t.label}</strong></header>
-              {t.items.map((c, i) => {
-                const Icon = ICONS[c.status];
-                return (
-                  <div key={i} className={`plan-course status-${c.status}`}>
-                    <Icon size={15} />
-                    <span className={c.code ? "code" : "code code-ghost"}>{c.code || "Elective"}</span>
-                    <span className="plan-title">{c.title}</span>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="stack">
-          {d.categories.map((cat) => {
-            const done = cat.courses.filter((c) => c.status === "completed").length;
-            return (
-              <details key={cat.name} className="accordion" open={!cat.elective}>
-                <summary>
-                  <span>{cat.name}</span>
-                  <Badge tone={cat.elective ? "info" : done === cat.courses.length ? "success" : "neutral"}>
-                    {cat.elective ? `${done} taken` : `${done}/${cat.courses.length}`}
-                  </Badge>
-                </summary>
-                <div className="req-grid">
-                  {cat.courses.map((c) => {
-                    const Icon = ICONS[c.status];
-                    return (
-                      <div key={c.code} className={`req status-${c.status}`}>
-                        <Icon size={16} />
-                        <span className="code">{c.code}</span>
-                        <span className="grow small">{c.name}</span>
-                        {c.grade && <Badge>{c.grade}</Badge>}
-                      </div>
-                    );
-                  })}
-                </div>
-              </details>
-            );
-          })}
-        </div>
+      <PageHeader title="My degree" />
+      <Focus label="Your progress" title={left ? `${plural(left, "credit")} to go` : "All credits completed"} aside={<div className="focus-aside"><Ring value={summary.progress} label="done" /></div>}>
+        You earned {summary.earnedCredits} of {summary.requiredCredits} credits{summary.gpa ? `, with a GPA of ${summary.gpa.toFixed(2)}` : ""}.
+      </Focus>
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "path", label: "What's left" }, { value: "plan", label: "Study plan" }, { value: "requirements", label: "Requirements" }]} />
+      {tab === "path" && <GraduationPath />}
+      {tab === "plan" && (
+        <Groups groups={terms.map((t) => ({ name: t.label, courses: t.items.map((c) => ({ ...c, name: c.title })) }))} />
       )}
+      {tab === "requirements" && <Groups groups={d.categories} />}
+    </div>
+  );
+}
+
+/** Groups of courses. Finished groups stay folded; the first unfinished one is open. */
+function Groups({ groups }) {
+  const done = (g) => g.courses.filter((c) => c.status === "completed").length;
+  const firstOpen = groups.findIndex((g) => !g.elective && done(g) < g.courses.length);
+  return (
+    <div className="stack">
+      {groups.map((g, i) => (
+        <Disclosure
+          key={g.name}
+          className="card"
+          title={g.name}
+          open={i === firstOpen}
+          meta={g.elective ? <Badge tone="info">{done(g)} taken</Badge> : <Badge tone={done(g) === g.courses.length ? "success" : "neutral"}>{done(g)} of {g.courses.length}</Badge>}
+        >
+          <ul className="rows rows-tight">
+            {g.courses.map((c, j) => {
+              const [Icon, label] = STATUS[c.status];
+              return (
+                <li key={c.code || j} className={`status-${c.status}`}>
+                  <Icon size={18} className="status-icon" />
+                  <div className="grow">
+                    <span>{c.name}</span>
+                    {c.code && <p className="muted small">{c.code}</p>}
+                  </div>
+                  <span className="status-label small">{c.grade || label}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Disclosure>
+      ))}
     </div>
   );
 }

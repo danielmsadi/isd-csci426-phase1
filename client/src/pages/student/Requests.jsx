@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ClipboardList, Plus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, useToast } from "../../components/ui";
+import { Badge, Button, Card, Disclosure, Empty, Field, Load, Modal, PageHeader, useToast } from "../../components/ui";
 import { REQUEST_LABELS, date, requestSummary } from "../../lib/format";
 
 const TONE = { pending: "warning", approved: "success", rejected: "danger" };
@@ -15,32 +15,30 @@ export default function Requests() {
     <div className="stack-lg">
       <PageHeader
         title="Requests"
-        description="Ask for a change of major, a course override or financial aid. The registrar reviews every request."
         actions={<Button icon={Plus} onClick={() => setOpen(true)}>New request</Button>}
       />
       <Load state={state}>
         {(rows) =>
           rows.length ? (
-            <div className="stack">
-              {rows.map((r) => (
-                <Card key={r.id}>
-                  <div className="request">
-                    <div className="grow">
-                      <div className="row-gap">
-                        <strong>{REQUEST_LABELS[r.type]}</strong>
-                        <Badge tone={TONE[r.status]}>{r.status}</Badge>
-                      </div>
-                      <p>{requestSummary(r)}</p>
-                      <p className="muted small">“{r.reason}”</p>
-                      {r.decision_note && <p className="small"><strong>Registrar:</strong> {r.decision_note}</p>}
-                    </div>
-                    <time className="muted small">{date(r.created_at)}</time>
-                  </div>
-                </Card>
-              ))}
-            </div>
+            <Card padded={false}>
+              <div className="disclosures disclosures-lg">
+                {rows.map((r) => (
+                  <Disclosure
+                    key={r.id}
+                    title={<><strong>{REQUEST_LABELS[r.type]}</strong><span className="muted small">{requestSummary(r)}</span></>}
+                    meta={<Badge tone={TONE[r.status]}>{r.status}</Badge>}
+                  >
+                    <dl className="answers">
+                      <div><dt>Sent</dt><dd>{date(r.created_at)}</dd></div>
+                      <div><dt>Your reason</dt><dd>{r.reason}</dd></div>
+                      {r.decision_note && <div><dt>Registrar's answer</dt><dd>{r.decision_note}</dd></div>}
+                    </dl>
+                  </Disclosure>
+                ))}
+              </div>
+            </Card>
           ) : (
-            <Empty icon={ClipboardList} title="No requests yet" />
+            <Empty icon={ClipboardList} title="No requests yet">Ask here for a change of major, a course override or financial aid.</Empty>
           )
         }
       </Load>

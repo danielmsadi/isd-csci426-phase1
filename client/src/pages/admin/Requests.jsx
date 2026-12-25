@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, ClipboardList, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, Tabs, useToast } from "../../components/ui";
+import { Badge, Button, Card, Disclosure, Empty, Field, Load, Modal, PageHeader, Paged, Tabs, useToast } from "../../components/ui";
 import { REQUEST_LABELS, date, requestSummary } from "../../lib/format";
 
 const TONE = { pending: "warning", approved: "success", rejected: "danger" };
@@ -14,41 +14,41 @@ export default function Requests() {
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Student requests" description="Approve or reject changes of major, course overrides and financial aid." />
-      <Tabs value={status} onChange={setStatus} tabs={["pending", "approved", "rejected", "all"].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))} />
+      <PageHeader title="Requests" />
+      <Tabs value={status} onChange={setStatus} tabs={["pending", "approved", "rejected", "all"].map((v) => ({ value: v, label: v === "pending" ? "To review" : v[0].toUpperCase() + v.slice(1) }))} />
       <Load state={state}>
         {(rows) =>
           rows.length ? (
-            <div className="stack">
-              {rows.map((r) => (
-                <Card key={r.id}>
-                  <div className="request">
-                    <div className="grow">
-                      <div className="row-gap">
-                        <strong>{r.student_name}</strong>
-                        <span className="muted small">{r.student_no} · {r.program_name}</span>
-                      </div>
-                      <p className="row-gap"><Badge tone="info">{REQUEST_LABELS[r.type]}</Badge> {requestSummary(r)}</p>
-                      <p className="muted small">“{r.reason}”</p>
-                      {r.decision_note && <p className="small"><strong>Note:</strong> {r.decision_note}</p>}
-                    </div>
-                    <div className="request-side">
-                      <time className="muted small">{date(r.created_at)}</time>
-                      {r.status === "pending" ? (
-                        <div className="row-gap">
-                          <Button size="sm" variant="ghost" icon={X} onClick={() => setDeciding({ ...r, decision: "rejected" })}>Reject</Button>
-                          <Button size="sm" icon={Check} onClick={() => setDeciding({ ...r, decision: "approved" })}>Approve</Button>
-                        </div>
-                      ) : (
-                        <Badge tone={TONE[r.status]}>{r.status}</Badge>
-                      )}
-                    </div>
+            <Card padded={false}>
+              <Paged key={status} rows={rows} cap={200}>
+                {(visible) => (
+                  <div className="disclosures disclosures-lg">
+                    {visible.map((r) => (
+                      <Disclosure
+                        key={r.id}
+                        title={<><strong>{r.student_name}</strong><span className="muted small">{REQUEST_LABELS[r.type]} · {requestSummary(r)}</span></>}
+                        meta={r.status === "pending" ? null : <Badge tone={TONE[r.status]}>{r.status}</Badge>}
+                      >
+                        <dl className="answers">
+                          <div><dt>Reason</dt><dd>{r.reason}</dd></div>
+                          <div><dt>Student</dt><dd>{r.student_no} · {r.program_name}</dd></div>
+                          {r.decision_note && <div><dt>Your note</dt><dd>{r.decision_note}</dd></div>}
+                          <div><dt>Sent</dt><dd>{date(r.created_at)}</dd></div>
+                        </dl>
+                        {r.status === "pending" && (
+                          <div className="row-gap">
+                            <Button size="sm" icon={Check} onClick={() => setDeciding({ ...r, decision: "approved" })}>Approve</Button>
+                            <Button size="sm" variant="ghost" icon={X} onClick={() => setDeciding({ ...r, decision: "rejected" })}>Reject</Button>
+                          </div>
+                        )}
+                      </Disclosure>
+                    ))}
                   </div>
-                </Card>
-              ))}
-            </div>
+                )}
+              </Paged>
+            </Card>
           ) : (
-            <Empty icon={ClipboardList} title="Nothing here">No {status === "all" ? "" : status} requests.</Empty>
+            <Empty icon={ClipboardList} title={status === "pending" ? "Nothing to review" : "Nothing here yet"} />
           )
         }
       </Load>

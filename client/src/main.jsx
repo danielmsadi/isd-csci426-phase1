@@ -5,6 +5,7 @@ import App from "./App";
 import { ToastProvider } from "./components/ui";
 import { AuthProvider } from "./lib/auth";
 import "./styles/index.css";
+import "./styles/portal.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

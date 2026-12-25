@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, UserPlus, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, Tabs, useToast } from "../../components/ui";
+import { Badge, Button, Card, Disclosure, Empty, Field, Load, Modal, PageHeader, Paged, Tabs, useToast } from "../../components/ui";
 import { date } from "../../lib/format";
 
 const TONE = { pending: "warning", accepted: "success", rejected: "danger" };
@@ -15,45 +15,44 @@ export default function Applications() {
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Applications" description="People who signed up online. Accepting an application creates the student record and a student ID." />
-      <Tabs value={status} onChange={setStatus} tabs={["pending", "accepted", "rejected", "all"].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))} />
+      <PageHeader title="Applications" />
+      <Tabs value={status} onChange={setStatus} tabs={["pending", "accepted", "rejected", "all"].map((v) => ({ value: v, label: v === "pending" ? "To review" : v[0].toUpperCase() + v.slice(1) }))} />
       <Load state={state}>
         {(rows) =>
           rows.length ? (
-            <div className="stack">
-              {rows.map((a) => (
-                <Card key={a.id}>
-                  <div className="request">
-                    <div className="grow">
-                      <div className="row-gap">
-                        <strong>{a.first_name} {a.last_name}</strong>
-                        <span className="muted small">{a.email} · {a.phone}</span>
-                      </div>
-                      <p className="row-gap"><Badge tone="info">{a.program_name}</Badge> {a.campus} campus</p>
-                      <p className="muted small">
-                        Born {date(a.date_of_birth)} · {a.gender} · {a.nationality} · Previous school: {a.school_name}
-                      </p>
-                      {a.statement && <p className="muted small">“{a.statement}”</p>}
-                      {a.student_no && <p className="small"><strong>Student ID:</strong> {a.student_no}</p>}
-                      {a.decision_note && <p className="small"><strong>Note:</strong> {a.decision_note}</p>}
-                    </div>
-                    <div className="request-side">
-                      <time className="muted small">{date(a.created_at)}</time>
-                      {a.status === "pending" ? (
-                        <div className="row-gap">
-                          <Button size="sm" variant="ghost" icon={X} onClick={() => setDeciding({ ...a, decision: "rejected" })}>Reject</Button>
-                          <Button size="sm" icon={Check} onClick={() => setDeciding({ ...a, decision: "accepted" })}>Accept</Button>
-                        </div>
-                      ) : (
-                        <Badge tone={TONE[a.status]}>{a.status}</Badge>
-                      )}
-                    </div>
+            <Card padded={false}>
+              <Paged key={status} rows={rows} cap={200}>
+                {(visible) => (
+                  <div className="disclosures disclosures-lg">
+                    {visible.map((a) => (
+                      <Disclosure
+                        key={a.id}
+                        title={<><strong>{a.first_name} {a.last_name}</strong><span className="muted small">{a.program_name} · {a.campus}</span></>}
+                        meta={a.status === "pending" ? null : <Badge tone={TONE[a.status]}>{a.status}</Badge>}
+                      >
+                        <dl className="answers">
+                          <div><dt>Contact</dt><dd>{a.email} · {a.phone}</dd></div>
+                          <div><dt>Born</dt><dd>{date(a.date_of_birth)} · {a.gender} · {a.nationality}</dd></div>
+                          <div><dt>Previous school</dt><dd>{a.school_name}</dd></div>
+                          {a.statement && <div><dt>Statement</dt><dd>{a.statement}</dd></div>}
+                          {a.student_no && <div><dt>Student ID</dt><dd>{a.student_no}</dd></div>}
+                          {a.decision_note && <div><dt>Your note</dt><dd>{a.decision_note}</dd></div>}
+                          <div><dt>Sent</dt><dd>{date(a.created_at)}</dd></div>
+                        </dl>
+                        {a.status === "pending" && (
+                          <div className="row-gap">
+                            <Button size="sm" icon={Check} onClick={() => setDeciding({ ...a, decision: "accepted" })}>Accept</Button>
+                            <Button size="sm" variant="ghost" icon={X} onClick={() => setDeciding({ ...a, decision: "rejected" })}>Reject</Button>
+                          </div>
+                        )}
+                      </Disclosure>
+                    ))}
                   </div>
-                </Card>
-              ))}
-            </div>
+                )}
+              </Paged>
+            </Card>
           ) : (
-            <Empty icon={UserPlus} title="Nothing here">No {status === "all" ? "" : status} applications.</Empty>
+            <Empty icon={UserPlus} title={status === "pending" ? "Nothing to review" : "Nothing here yet"} />
           )
         }
       </Load>

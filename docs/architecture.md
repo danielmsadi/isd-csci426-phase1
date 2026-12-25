@@ -22,7 +22,8 @@ client/src
   lib/                 api.js (fetch wrapper), auth.jsx (session), useApi.js, format.js
   components/          ui.jsx (Button, Card, Modal, Tabs, …), layouts, WeekCalendar
   pages/public|student|admin
-  styles/index.css     design tokens + every component style
+  styles/index.css     design tokens, shared components and the public site
+  styles/portal.css    the student and admin portals
 
 server/src
   app.js               Express app (security headers, JSON, cookies, routes, errors)

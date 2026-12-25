@@ -1,50 +1,43 @@
 import { useEffect, useState } from "react";
-import { Pencil, Plus, Search } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Alert, Button, Card, Empty, Field, Load, Modal, PageHeader, useToast } from "../../components/ui";
+import { useSearch } from "../../lib/useSearch";
+import { plural } from "../../lib/format";
+import SearchBox from "../../components/SearchBox";
+import { Alert, Button, Card, Empty, Field, Load, Modal, PageHeader, Paged, useToast } from "../../components/ui";
 
 export default function Courses() {
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
+  const search = useSearch();
   const [editing, setEditing] = useState(null);
-  useEffect(() => {
-    const t = setTimeout(() => setQuery(q), 250);
-    return () => clearTimeout(t);
-  }, [q]);
-  const state = useApi(`/admin/courses?q=${encodeURIComponent(query)}`);
+  const state = useApi(`/admin/courses?q=${encodeURIComponent(search.query)}`);
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Course catalog" description="Courses come from the official curricula. Add new ones or update titles and credits." actions={<Button icon={Plus} onClick={() => setEditing({})}>New course</Button>} />
-      <div className="search">
-        <Search size={16} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by code or title" aria-label="Search courses" />
-      </div>
+      <PageHeader title="Courses" actions={<Button icon={Plus} onClick={() => setEditing({})}>New course</Button>} />
+      <SearchBox value={search.text} onChange={search.setText} placeholder="Search by course name or code" />
       <Card padded={false}>
         <Load state={state}>
           {(rows) =>
             rows.length ? (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead><tr><th>Code</th><th>Title</th><th>Credits</th><th>Prerequisites</th><th>Offered</th><th>Sections now</th><th /></tr></thead>
-                  <tbody>
-                    {rows.map((c) => (
-                      <tr key={c.code}>
-                        <td className="code">{c.code}</td>
-                        <td>{c.name}</td>
-                        <td>{c.credits}</td>
-                        <td className="muted">{c.prerequisites || "—"}</td>
-                        <td className="small">{(c.offered_terms || "").replace(/,/g, " · ")}</td>
-                        <td>{c.sections}</td>
-                        <td className="right"><button className="icon-btn" onClick={() => setEditing(c)} aria-label={`Edit ${c.code}`}><Pencil size={16} /></button></td>
-                      </tr>
+              <Paged key={search.query} rows={rows} cap={100}>
+                {(visible) => (
+                  <ul className="rows">
+                    {visible.map((c) => (
+                      <li key={c.code}>
+                        <div className="grow">
+                          <strong>{c.name}</strong>
+                          <p className="muted small">{c.code} · {plural(c.credits, "credit")}</p>
+                        </div>
+                        <span className="muted small hide-sm">{c.sections ? `${plural(c.sections, "section")} now` : "Not offered now"}</span>
+                        <button className="icon-btn" onClick={() => setEditing(c)} aria-label={`Edit ${c.code}`} title="Details and edit"><Pencil size={17} /></button>
+                      </li>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </ul>
+                )}
+              </Paged>
             ) : (
-              <Empty title="No courses found" />
+              <Empty title="No courses found">Try another name or code.</Empty>
             )
           }
         </Load>
@@ -92,6 +85,7 @@ function CourseForm({ course, onClose, onDone }) {
         <Field label="Title"><input value={form.name} onChange={set("name")} required /></Field>
         <Field label="Credits"><input type="number" min={0} max={12} value={form.credits} onChange={set("credits")} required /></Field>
         {isNew && <Field label="Prerequisites" hint="Comma-separated codes"><input value={form.prerequisites} onChange={set("prerequisites")} /></Field>}
+        {!isNew && <p className="small"><span className="muted">Prerequisites:</span> {course?.prerequisites || "none"}</p>}
         <Field label="Offered in" hint="Students' graduation plans only place the course in these terms.">
           <div className="row-gap">
             {["Fall", "Spring", "Summer"].map((t) => (

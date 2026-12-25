@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, Inbox, Loader2, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Inbox, Loader2, X } from "lucide-react";
 
-export function Button({ variant = "primary", size, icon: Icon, loading, children, className = "", ...props }) {
+export function Button({ variant = "primary", size, icon: Icon, loading, disabled, children, className = "", ...props }) {
   return (
-    <button className={`btn btn-${variant} ${size ? `btn-${size}` : ""} ${className}`} disabled={loading || props.disabled} {...props}>
+    <button className={`btn btn-${variant} ${size ? `btn-${size}` : ""} ${className}`} disabled={loading || disabled} {...props}>
       {loading ? <Loader2 className="spin" size={16} /> : Icon && <Icon size={16} />}
       {children}
     </button>
@@ -29,16 +30,88 @@ export function Card({ title, subtitle, action, children, className = "", padded
 
 export const Badge = ({ tone = "neutral", children }) => <span className={`badge badge-${tone}`}>{children}</span>;
 
-export function Stat({ label, value, hint, icon: Icon, tone = "brand" }) {
+/** One number with its name. Give it `to` and it becomes a link to the page with the details. */
+export function Stat({ label, value, hint, icon: Icon, tone = "brand", to }) {
+  const body = (
+    <>
+      {Icon && <span className={`stat-icon tone-${tone}`}><Icon size={20} /></span>}
+      <span className="grow">
+        <span className="stat-label">{label}</span>
+        <span className="stat-value">{value}</span>
+        {hint && <span className="stat-hint">{hint}</span>}
+      </span>
+      {to && <ChevronRight size={18} className="stat-go" />}
+    </>
+  );
+  return to ? <Link to={to} className="stat stat-link">{body}</Link> : <div className="stat">{body}</div>;
+}
+
+/** The one thing that matters most on a page: a short message, one action, and an optional visual. */
+export function Focus({ label, title, children, action, aside, tone = "navy" }) {
   return (
-    <div className="stat">
-      <div className={`stat-icon tone-${tone}`}>{Icon && <Icon size={20} />}</div>
+    <section className={`focus focus-${tone}`}>
       <div>
-        <p className="stat-label">{label}</p>
-        <p className="stat-value">{value}</p>
-        {hint && <p className="stat-hint">{hint}</p>}
+        {label && <p className="focus-label">{label}</p>}
+        <h2>{title}</h2>
+        {children && <p className="focus-text">{children}</p>}
+        {action && <div className="focus-action">{action}</div>}
       </div>
+      {aside}
+    </section>
+  );
+}
+
+export function Ring({ value, label, size = 132 }) {
+  const r = 52;
+  const length = 2 * Math.PI * r;
+  const shown = Math.min(100, Math.max(0, value));
+  return (
+    <div className="ring" style={{ width: size, height: size }} role="img" aria-label={`${value}% ${label ?? ""}`}>
+      <svg viewBox="0 0 120 120" aria-hidden>
+        <circle cx="60" cy="60" r={r} className="ring-track" />
+        {shown > 0 && <circle cx="60" cy="60" r={r} className="ring-value" strokeDasharray={`${(shown / 100) * length} ${length}`} />}
+      </svg>
+      <div><strong>{value}%</strong>{label && <small>{label}</small>}</div>
     </div>
+  );
+}
+
+/** Details that stay closed until someone asks for them. */
+export function Disclosure({ title, meta, open = false, children, className = "" }) {
+  return (
+    <details className={`disclosure ${className}`} open={open}>
+      <summary>
+        <span className="grow">{title}</span>
+        {meta}
+        <ChevronDown size={18} className="chev" />
+      </summary>
+      <div className="disclosure-body">{children}</div>
+    </details>
+  );
+}
+
+/** Shows a long list one page at a time. `cap` is the most rows the API sends for one search. */
+export function Paged({ rows, size = 10, cap, children }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(page, pages - 1);
+  const from = current * size;
+  return (
+    <>
+      {children(rows.slice(from, from + size))}
+      {rows.length > size && (
+        <div className="paged">
+          <span className="muted small">
+            {from + 1}–{Math.min(from + size, rows.length)} of {rows.length}
+            {cap && rows.length >= cap ? "+ · search to find more" : ""}
+          </span>
+          <div>
+            <button type="button" className="icon-btn" onClick={() => setPage(current - 1)} disabled={current === 0} aria-label="Previous page"><ChevronLeft size={18} /></button>
+            <button type="button" className="icon-btn" onClick={() => setPage(current + 1)} disabled={current >= pages - 1} aria-label="Next page"><ChevronRight size={18} /></button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

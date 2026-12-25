@@ -1,75 +1,69 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { GraduationCap, Pencil, Plus, Search } from "lucide-react";
+import { GraduationCap, Pencil, Plus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Alert, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, useToast } from "../../components/ui";
+import { useSearch } from "../../lib/useSearch";
+import SearchBox from "../../components/SearchBox";
+import Seats from "../../components/Seats";
+import { Alert, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, Paged, useToast } from "../../components/ui";
 import { slot } from "../../lib/format";
 
-const TONE = { open: "success", closed: "warning", cancelled: "danger" };
+const TONE = { closed: "warning", cancelled: "danger" };
 
 export default function Sections() {
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
+  const search = useSearch();
   const [editing, setEditing] = useState(null);
-  useEffect(() => {
-    const t = setTimeout(() => setQuery(q), 250);
-    return () => clearTimeout(t);
-  }, [q]);
   const lookups = useApi("/admin/lookups");
   const semesters = lookups.data?.semesters || [];
   const [semesterId, setSemesterId] = useState("");
   const activeId = semesterId || semesters.find((s) => s.is_current)?.id || semesters[0]?.id || "";
-  const state = useApi(`/admin/sections?semester=${activeId}&q=${encodeURIComponent(query)}`);
+  const state = useApi(`/admin/sections?semester=${activeId}&q=${encodeURIComponent(search.query)}`);
 
   return (
     <div className="stack-lg">
       <PageHeader
         title="Sections"
-        description="Class sections per semester: times, rooms, instructors and capacity."
         actions={activeId ? <Button icon={Plus} onClick={() => setEditing({})}>New section</Button> : null}
       />
       {lookups.data && !semesters.length ? (
         <Empty title="No semesters yet">Create the first semester in <Link to="/admin/settings">Settings</Link>, then add its sections here.</Empty>
       ) : (
         <div className="toolbar">
+          <SearchBox value={search.text} onChange={search.setText} placeholder="Search by course or instructor" />
           <select value={activeId} onChange={(e) => setSemesterId(e.target.value)} aria-label="Semester">
             {semesters.map((s) => <option key={s.id} value={s.id}>{s.name}{s.is_current ? " (current)" : ""}</option>)}
           </select>
-          <div className="search grow">
-            <Search size={16} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course code, title or instructor" aria-label="Search sections" />
-          </div>
         </div>
       )}
       <Card padded={false}>
         <Load state={state}>
           {(rows) =>
             rows.length ? (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead><tr><th>Section</th><th>When</th><th>Room</th><th>Instructor</th><th>Enrolled</th><th>Status</th><th /></tr></thead>
-                  <tbody>
-                    {rows.map((s) => (
-                      <tr key={s.id}>
-                        <td><span className="code">{s.course_code}-{s.section_no}</span> <span className="small">{s.course_name}</span></td>
-                        <td className="nowrap">{slot(s)}</td>
-                        <td>{s.room}</td>
-                        <td>{s.instructor || "TBA"}</td>
-                        <td>{s.enrolled}/{s.capacity}</td>
-                        <td><Badge tone={TONE[s.status]}>{s.status}</Badge></td>
-                        <td className="right nowrap">
-                          <Link className="icon-btn" to={`/admin/gradebook?section=${s.id}`} aria-label="Gradebook"><GraduationCap size={16} /></Link>
-                          <button className="icon-btn" onClick={() => setEditing(s)} aria-label="Edit"><Pencil size={16} /></button>
-                        </td>
-                      </tr>
+              <Paged key={`${activeId}-${search.query}`} rows={rows} cap={300}>
+                {(visible) => (
+                  <ul className="rows">
+                    {visible.map((s) => (
+                      <li key={s.id}>
+                        <div className="grow">
+                          <strong>{s.course_name}</strong>
+                          <p className="muted small">{s.course_code}-{s.section_no} · {slot(s)}</p>
+                          <p className="muted small">{s.instructor || "Instructor TBA"} · {s.room || "Room TBA"}</p>
+                        </div>
+                        {s.status !== "open" && <Badge tone={TONE[s.status]}>{s.status}</Badge>}
+                        <Seats enrolled={s.enrolled} capacity={s.capacity} />
+                        <div className="row-actions">
+                          <Link className="icon-btn" to={`/admin/gradebook?section=${s.id}`} aria-label={`Gradebook of ${s.course_code}-${s.section_no}`} title="Gradebook"><GraduationCap size={18} /></Link>
+                          <button className="icon-btn" onClick={() => setEditing(s)} aria-label={`Edit ${s.course_code}-${s.section_no}`} title="Edit"><Pencil size={17} /></button>
+                        </div>
+                      </li>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </ul>
+                )}
+              </Paged>
             ) : (
-              <Empty title={query ? "No sections match your search" : "No sections in this semester yet"}>
-                {query ? null : "Use New section to open the first one."}
+              <Empty title={search.query ? "No sections match your search" : "No sections in this semester yet"}>
+                {search.query ? null : "Use New section to open the first one."}
               </Empty>
             )
           }

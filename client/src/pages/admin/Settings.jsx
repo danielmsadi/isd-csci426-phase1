@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CalendarPlus, CheckCircle2, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
+import { CalendarPlus, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { date as fmtDate } from "../../lib/format";
-import { Alert, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, Tabs, useToast } from "../../components/ui";
+import { date as fmtDate, plural, shortDate } from "../../lib/format";
+import { Alert, Avatar, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, Paged, Tabs, useToast } from "../../components/ui";
 
 export default function Settings() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") || "semesters";
   return (
     <div className="stack-lg">
-      <PageHeader title="Settings" description="Academic calendar, teaching staff and administrator accounts." />
+      <PageHeader title="Settings" />
       <Tabs
         value={tab}
         onChange={(t) => setParams({ tab: t })}
@@ -69,34 +69,27 @@ function Semesters() {
   return (
     <Card
       title="Semesters"
-      subtitle="The current semester drives registration, billing and the student dashboard."
       action={<Button size="sm" icon={CalendarPlus} onClick={() => setEditing({ term: "Fall", min_credits: 12, max_credits: 18 })}>New semester</Button>}
       padded={false}
     >
       <Load state={state}>
         {(rows) =>
           rows.length ? (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Semester</th><th>Classes</th><th>Registration</th><th>Drop deadline</th><th>Credits</th><th /></tr></thead>
-                <tbody>
-                  {rows.map((s) => (
-                    <tr key={s.id}>
-                      <td><strong>{s.name}</strong> <Badge>{s.term}</Badge> {s.is_current ? <Badge tone="success">current</Badge> : null}</td>
-                      <td className="nowrap">{fmtDate(s.start_date)} – {fmtDate(s.end_date)}</td>
-                      <td className="nowrap">{fmtDate(s.registration_start)} – {fmtDate(s.registration_end)}</td>
-                      <td className="nowrap">{fmtDate(s.drop_deadline)}</td>
-                      <td>{s.min_credits}–{s.max_credits}</td>
-                      <td className="right nowrap">
-                        {!s.is_current && <Button variant="ghost" size="sm" icon={CheckCircle2} onClick={() => makeCurrent(s)}>Make current</Button>}
-                        <button className="icon-btn" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`}><Pencil size={16} /></button>
-                        {!s.is_current && <button className="icon-btn" onClick={() => remove(s)} aria-label={`Delete ${s.name}`}><Trash2 size={16} /></button>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="rows">
+              {rows.map((s) => (
+                <li key={s.id}>
+                  <div className="grow">
+                    <strong>{s.name}</strong>
+                    <p className="muted small">{shortDate(s.start_date)} – {shortDate(s.end_date)}</p>
+                  </div>
+                  {s.is_current ? <Badge tone="success">Current</Badge> : <Button variant="ghost" size="sm" onClick={() => makeCurrent(s)}>Make current</Button>}
+                  <div className="row-actions">
+                    <button className="icon-btn" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`} title="All dates and limits"><Pencil size={17} /></button>
+                    {!s.is_current && <button className="icon-btn danger" onClick={() => remove(s)} aria-label={`Delete ${s.name}`} title="Delete"><Trash2 size={17} /></button>}
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : (
             <Empty title="No semesters yet">Create the first semester to open registration. It becomes the current semester automatically.</Empty>
           )
@@ -175,29 +168,26 @@ function Instructors() {
   };
 
   return (
-    <Card title="Instructors" subtitle="Faculty who can be assigned to sections." action={<Button size="sm" icon={Plus} onClick={() => setEditing({})}>Add instructor</Button>} padded={false}>
+    <Card title="Instructors" action={<Button size="sm" icon={Plus} onClick={() => setEditing({})}>Add instructor</Button>} padded={false}>
       <Load state={state}>
         {(rows) =>
           rows.length ? (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Name</th><th>Email</th><th>Department</th><th>Sections</th><th /></tr></thead>
-                <tbody>
-                  {rows.map((i) => (
-                    <tr key={i.id}>
-                      <td><strong>{i.name}</strong></td>
-                      <td>{i.email}</td>
-                      <td><span className="code">{i.department}</span></td>
-                      <td>{i.sections}</td>
-                      <td className="right nowrap">
-                        <button className="icon-btn" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}><Pencil size={16} /></button>
-                        <button className="icon-btn" onClick={() => remove(i)} aria-label={`Remove ${i.name}`}><Trash2 size={16} /></button>
-                      </td>
-                    </tr>
+            <Paged rows={rows}>
+              {(visible) => (
+                <ul className="rows">
+                  {visible.map((i) => (
+                    <li key={i.id}>
+                      <div className="grow"><strong>{i.name}</strong><p className="muted small">{i.department} · {i.email}</p></div>
+                      <span className="muted small hide-sm">{plural(i.sections, "section")}</span>
+                      <div className="row-actions">
+                        <button className="icon-btn" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`} title="Edit"><Pencil size={17} /></button>
+                        <button className="icon-btn danger" onClick={() => remove(i)} aria-label={`Remove ${i.name}`} title="Remove"><Trash2 size={17} /></button>
+                      </div>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </ul>
+              )}
+            </Paged>
           ) : (
             <Empty title="No instructors yet">Add the faculty members who teach this semester.</Empty>
           )
@@ -264,28 +254,25 @@ function Activity() {
   const [q, setQ] = useState("");
   const state = useApi(`/admin/audit?q=${encodeURIComponent(q)}`);
   return (
-    <Card title="Activity log" subtitle="Who changed grades, payments, accounts and decisions, and when. Entries cannot be edited." padded={false}>
+    <Card title="Activity log" subtitle="Who changed what, and when." padded={false}>
       <div className="card-body">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by action, student ID, receipt or staff email" aria-label="Filter activity" />
       </div>
       <Load state={state}>
         {(rows) =>
           rows.length ? (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th></tr></thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
-                      <td className="nowrap small">{r.created_at.replace("T", " ").slice(0, 16)} UTC</td>
-                      <td className="small">{r.by_name || "System"}</td>
-                      <td>{ACTIONS[r.action] || r.action}</td>
-                      <td className="code">{r.target}</td>
-                    </tr>
+            <Paged key={q} rows={rows} cap={300}>
+              {(visible) => (
+                <ul className="rows">
+                  {visible.map((r) => (
+                    <li key={r.id}>
+                      <div className="grow"><strong>{ACTIONS[r.action] || r.action}</strong><p className="muted small">{r.by_name || "System"} · {r.target}</p></div>
+                      <span className="muted small nowrap">{r.created_at.replace("T", " ").slice(0, 16)} UTC</span>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </ul>
+              )}
+            </Paged>
           ) : (
             <Empty title="No activity yet">Actions such as publishing grades or recording payments appear here.</Empty>
           )
@@ -332,24 +319,18 @@ function Staff() {
   };
 
   return (
-    <Card title="Administrators" subtitle="Registrar and finance staff with full portal access." action={<Button size="sm" icon={UserPlus} onClick={() => setOpen(true)}>Add administrator</Button>} padded={false}>
+    <Card title="Administrators" action={<Button size="sm" icon={UserPlus} onClick={() => setOpen(true)}>Add administrator</Button>} padded={false}>
       <Load state={state}>
         {(rows) => (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>Name</th><th>Email</th><th>Since</th><th /></tr></thead>
-              <tbody>
-                {rows.map((u) => (
-                  <tr key={u.id}>
-                    <td><strong>{u.first_name} {u.last_name}</strong></td>
-                    <td>{u.email}</td>
-                    <td>{fmtDate(u.created_at)}</td>
-                    <td className="right"><button className="icon-btn" onClick={() => remove(u)} aria-label={`Remove ${u.email}`}><Trash2 size={16} /></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="rows">
+            {rows.map((u) => (
+              <li key={u.id}>
+                <Avatar name={`${u.first_name} ${u.last_name}`} />
+                <div className="grow"><strong>{u.first_name} {u.last_name}</strong><p className="muted small">{u.email} · since {fmtDate(u.created_at)}</p></div>
+                <button className="icon-btn danger" onClick={() => remove(u)} aria-label={`Remove ${u.email}`} title="Remove"><Trash2 size={17} /></button>
+              </li>
+            ))}
+          </ul>
         )}
       </Load>
       <Modal open={open} title="Add administrator" onClose={close}>
