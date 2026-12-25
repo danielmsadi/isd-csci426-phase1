@@ -36,7 +36,7 @@ A full-stack web application that automates a university's daily work. Visitors 
 | Database | PostgreSQL through `pg`. With no database configured, PGlite (PostgreSQL embedded in Node) runs instead, so nothing needs to be installed |
 | Email | nodemailer (any SMTP server, for example Gmail) |
 | AI | Claude API through `@anthropic-ai/sdk` (optional, with a rules-based fallback) |
-| Tests | `node:test` + supertest (27 tests) |
+| Tests | `node:test` + supertest (28 tests) |
 
 ## Setup
 
