@@ -64,6 +64,7 @@ Without `DATABASE_URL`, the data is kept in `server/data/pgdata` by the embedded
 
 ```bash
 npm run demo       # WIPES the database and loads sample students, sections, grades and payments
+npm run demo:students   # then: adds about 2,400 sample students so sections are not empty (changes nothing else)
 ```
 
 Logins: `admin@liu.edu.lb` / `Admin@1234`, `student@liu.edu.lb` / `Student@1234`, `maya@liu.edu.lb` / `Student@1234` (a student with a financial hold). These are for your own computer only: an online server gets its own passwords (see Deployment).
@@ -121,7 +122,7 @@ Both portals follow one rule: each page opens on the one thing that matters, and
 
 On a server that already runs other systems, use `sudo bash deploy/setup.sh --shared`. It installs nothing on the server and leaves the existing web server alone: only this project's containers start, on `127.0.0.1:4100`, and the script prints the site entry to add to the existing web server.
 
-To update later: `git pull && sudo bash deploy/setup.sh` (the data is kept). To start the demo data again from zero: `sudo bash deploy/setup.sh --reload-demo`. Backup: `cd deploy && sudo docker compose exec -T db pg_dump -U liu university > ~/backup.sql`.
+To update later: `git pull && sudo bash deploy/setup.sh` (the data is kept). To start the demo data again from zero: `sudo bash deploy/setup.sh --reload-demo`. To fill the demo sections with more sample students, without touching what is there: `cd deploy && sudo docker compose exec -T api node server/src/db/demo-students.js`. Backup: `cd deploy && sudo docker compose exec -T db pg_dump -U liu university > ~/backup.sql`.
 
 `render.yaml` is an alternative that runs the same backend on Render.
 
