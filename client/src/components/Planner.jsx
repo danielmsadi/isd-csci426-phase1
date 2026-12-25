@@ -1,25 +1,26 @@
 import { useState } from "react";
-import { CheckCircle2, ListChecks } from "lucide-react";
+import { CheckCircle2, ListChecks, Plus } from "lucide-react";
 import { api } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { Alert, Badge, Button, Card, Empty, Load, useToast } from "./ui";
 import { plural, slot } from "../lib/format";
 
-/** This semester's suggested registration: exact sections, clash-free, with "Register all". */
+/** This semester's suggested registration: exact sections, clash-free, added one by one or all at once. */
 export function RecommendedRegistration({ onRegistered }) {
   const state = useApi("/student/recommendation");
   const notify = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
 
-  const registerAll = async (courses) => {
-    setBusy(true);
+  // `key` says which button is working: one course's code, or "all".
+  const register = async (courses, key) => {
+    setBusy(key);
     try {
       const res = await api.post("/student/enrollments/batch", { sectionIds: courses.map((c) => c.section.id) });
       notify(res.message);
     } catch (err) {
       notify(err.message, "danger");
     } finally {
-      setBusy(false);
+      setBusy(null);
       state.reload();
       onRegistered?.();
     }
@@ -30,12 +31,14 @@ export function RecommendedRegistration({ onRegistered }) {
       {(rec) =>
         rec.courses.length ? (
           <Card
-            title="Your best next courses"
+            title="Best for you now"
             subtitle="Chosen to graduate sooner, with no time clashes."
             action={
-              <Button icon={ListChecks} loading={busy} disabled={rec.hold} onClick={() => registerAll(rec.courses)}>
-                Register all {rec.courses.length}
-              </Button>
+              rec.courses.length > 1 && (
+                <Button icon={ListChecks} loading={busy === "all"} disabled={rec.hold || Boolean(busy)} onClick={() => register(rec.courses, "all")}>
+                  Add all {rec.courses.length}
+                </Button>
+              )
             }
             padded={false}
           >
@@ -43,11 +46,11 @@ export function RecommendedRegistration({ onRegistered }) {
               {rec.courses.map((c) => (
                 <li key={c.code}>
                   <div className="grow">
-                    <strong>{c.name}</strong>
-                    <p className="muted small">{c.code} · Section {c.section.section_no} · {slot(c.section)} · {c.section.room || "Room TBA"}</p>
+                    <strong>{c.name}</strong> {c.retake && <Badge tone="danger">Retake</Badge>}
+                    <p className="small"><b>Section {c.section.section_no}</b> · {slot(c.section)}</p>
+                    <p className="muted small">{c.code} · {plural(c.credits, "credit")} · {c.section.room || "Room TBA"}</p>
                   </div>
-                  {c.retake && <Badge tone="danger">Retake</Badge>}
-                  <span className="credits">{plural(c.credits, "credit")}</span>
+                  <Button variant="soft" size="sm" icon={Plus} loading={busy === c.code} disabled={rec.hold || Boolean(busy)} onClick={() => register([c], c.code)} aria-label={`Add ${c.name}, section ${c.section.section_no}`}>Add</Button>
                 </li>
               ))}
             </ul>
