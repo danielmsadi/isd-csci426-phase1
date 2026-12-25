@@ -35,8 +35,8 @@ A full-stack web application that automates a university's daily work. Visitors 
 | Backend | Node.js 22+, Express 5, zod validation, JWT sessions (cookie or Bearer token), bcrypt, Helmet, rate limiting |
 | Database | PostgreSQL through `pg`. With no database configured, PGlite (PostgreSQL embedded in Node) runs instead, so nothing needs to be installed |
 | Email | nodemailer (any SMTP server, for example Gmail) |
-| AI | Claude API through `@anthropic-ai/sdk` (optional, with a rules-based fallback) |
-| Tests | `node:test` + supertest (27 tests) |
+| AI | Claude Haiku 5.5 through OpenRouter, or the Claude API directly with `@anthropic-ai/sdk` (optional, with a rules-based fallback) |
+| Tests | `node:test` + supertest (30 tests) |
 
 ## Setup
 
@@ -68,7 +68,7 @@ npm run demo       # WIPES the database and loads sample students, sections, gra
 
 Logins: `admin@liu.edu.lb` / `Admin@1234`, `student@liu.edu.lb` / `Student@1234`, `maya@liu.edu.lb` / `Student@1234` (a student with a financial hold). These are for your own computer only: an online server gets its own passwords (see Deployment).
 
-**Optional settings** in `server/.env` (see `.env.example`): `ANTHROPIC_API_KEY` for the Claude-powered advisor, and `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` to really send emails. Without SMTP settings, emails are printed in the server console.
+**Optional settings** in `server/.env` (see `.env.example`): `OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY` for the AI advisor (`ADVISOR_MODEL` picks another model), and `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` to really send emails. Without SMTP settings, emails are printed in the server console.
 
 Other commands:
 
@@ -115,7 +115,7 @@ npm run backup     # write every table to a dated JSON file in server/data/backu
    sudo bash deploy/setup.sh
    ```
 
-   It asks for the domain, an optional Claude API key, and the administrator and demo student passwords, then loads the demo data. Passwords and keys stay on the server.
+   It asks for the domain, an optional OpenRouter or Claude API key, and the administrator and demo student passwords, then loads the demo data. Passwords and keys stay on the server.
 
 On a server that already runs other systems, use `sudo bash deploy/setup.sh --shared`. It installs nothing on the server and leaves the existing web server alone: only this project's containers start, on `127.0.0.1:4100`, and the script prints the site entry to add to the existing web server.
 

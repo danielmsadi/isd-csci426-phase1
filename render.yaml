@@ -29,8 +29,8 @@ services:
         value: https://danielmsadi.github.io/isd-csci426-phase1
       - key: TIME_ZONE
         value: Asia/Beirut
-      - key: ANTHROPIC_API_KEY
-        sync: false          # optional: enables Claude in the AI advisor
+      - key: OPENROUTER_API_KEY
+        sync: false          # optional: enables the AI model in the advisor (or use ANTHROPIC_API_KEY)
       - key: SMTP_HOST
         sync: false          # optional: email notifications (e.g. smtp.gmail.com)
       - key: SMTP_USER

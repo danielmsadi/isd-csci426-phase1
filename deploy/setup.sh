@@ -98,15 +98,15 @@ EOF
 fi
 DOMAIN=$(sed -n 's/^DOMAIN=//p' .env)
 # Asked again on later runs until there is one.
-if ! grep -q '^ANTHROPIC_API_KEY=.' .env; then
-  read -rsp "Claude API key for the AI advisor (hidden while you paste; Enter to skip): " key; echo
+if ! grep -qE '^(ANTHROPIC|OPENROUTER)_API_KEY=.' .env; then
+  read -rsp "OpenRouter or Claude API key for the AI advisor (hidden while you paste; Enter to skip): " key; echo
   key=${key//[[:space:]]/}
-  if [[ $key =~ ^sk-ant-[A-Za-z0-9_-]+$ ]]; then
+  if [[ $key =~ ^sk-(ant|or)-[A-Za-z0-9_-]+$ ]]; then
+    if [[ $key == sk-ant-* ]]; then name=ANTHROPIC_API_KEY; else name=OPENROUTER_API_KEY; fi
     [[ -z $(tail -c 1 .env) ]] || echo >> .env
-    sed -i '/^ANTHROPIC_API_KEY=/d' .env
-    echo "ANTHROPIC_API_KEY=$key" >> .env
+    echo "$name=$key" >> .env
   elif [[ -n $key ]]; then
-    fail "That is not a Claude API key (it starts with sk-ant-). Run the script again."
+    fail "That is not an OpenRouter key (sk-or-...) or a Claude key (sk-ant-...). Run the script again."
   else
     echo "Skipped: the advisor answers with its built-in rules. Run this script again to add a key."
   fi

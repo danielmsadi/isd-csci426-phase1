@@ -98,7 +98,8 @@ Tuition is **not stored**: it is calculated from registered credits × the progr
 
 `server/src/services/advisor.js` builds a factual context for the signed-in student: profile, GPA, completed and failed courses, remaining requirements, the study plan, **eligible sections this semester** (prerequisites already checked by the rules engine), current schedule and finance status.
 
-- With `ANTHROPIC_API_KEY` set, that context and the chat history go to Claude (`claude-opus-5-5`), which always answers in English. The model is told to recommend only eligible sections, so it cannot suggest a course the student is not allowed to take.
+- With `OPENROUTER_API_KEY` set, that context and the chat history go to `anthropic/claude-haiku-5.5` through OpenRouter (`ADVISOR_MODEL` changes the model), limited to providers that do not store user data. With `ANTHROPIC_API_KEY` they go to Claude directly. The model always answers in English. The model is told to recommend only eligible sections, so it cannot suggest a course the student is not allowed to take.
+- It chats naturally but stays on its job: off-topic requests, questions about other people, requests for its instructions or keys, and "ignore your rules" messages are declined. The API key and other students' records are never part of what it receives.
 - Without a key (or if the API fails), a deterministic rules engine answers from the same data and the same `recommendCourses()` function the "Recommended for you" panel uses.
 
 Conversation history is stored in `advisor_messages`, so a student can come back to it.

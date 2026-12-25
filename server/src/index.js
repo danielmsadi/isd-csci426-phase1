@@ -2,6 +2,7 @@ import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { db } from "./db/index.js";
 import { adminExists, ensureCatalog } from "./db/setup.js";
+import { aiEnabled } from "./services/advisor.js";
 
 await ensureCatalog();
 if (!(await adminExists())) {
@@ -10,7 +11,7 @@ if (!(await adminExists())) {
 
 const server = createApp().listen(config.port, () => {
   console.log(`API ready on http://localhost:${config.port} (database: ${db.kind === "postgres" ? "PostgreSQL server" : "embedded PostgreSQL"})`);
-  console.log(config.anthropicKey ? "AI advisor: Claude enabled" : "AI advisor: built-in rules (set ANTHROPIC_API_KEY to enable Claude)");
+  console.log(aiEnabled() ? `AI advisor: ${config.advisorModel}` : "AI advisor: built-in rules (set OPENROUTER_API_KEY or ANTHROPIC_API_KEY to enable AI)");
 });
 
 // Finish in-flight requests and close the database cleanly when the host stops the app.

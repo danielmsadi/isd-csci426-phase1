@@ -229,7 +229,7 @@ CREATE TABLE IF NOT EXISTS advisor_messages (
   student_id INTEGER NOT NULL REFERENCES students(user_id) ON DELETE CASCADE,
   role       TEXT NOT NULL CHECK (role IN ('user','assistant')),
   content    TEXT NOT NULL,
-  source     TEXT,     -- 'claude' or 'rules'
+  source     TEXT,     -- 'ai' or 'rules' ('claude' in older rows)
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
