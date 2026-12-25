@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "../config.js";
-import { academicSummary, currentSemester, degreeAudit, eligibleOfferings, getHistory, recommendCourses } from "../lib/academic.js";
+import { academicSummary, currentSemester, degreeAudit, electiveNeeds, eligibleOfferings, getHistory, programCourseMap, recommendCourses } from "../lib/academic.js";
 import { financeSummary } from "../lib/finance.js";
+import { isPassing } from "../lib/grades.js";
 import { today } from "../lib/http.js";
 import { graduationPlan } from "../lib/planner.js";
 
@@ -12,13 +13,13 @@ const INSTRUCTIONS = `You are the academic advisor inside a university student p
 You help one student plan courses, understand degree progress, GPA, prerequisites, registration rules and tuition.
 
 How to answer:
-- Base every fact about the student on the STUDENT RECORD provided. Never invent grades, courses, sections or balances.
-- Only recommend courses from "Eligible offerings this semester". Mention section times when useful and avoid time clashes with the current schedule.
+- Base every fact about the student on the STUDENT RECORD provided. Never invent grades, courses, sections or balances, and do not draw conclusions the grades do not support (a C is a weak pass, not a strength). The record does not show how hard a course is: if asked, say so, point out any retake, and suggest asking the instructor.
+- Only recommend courses from "Eligible offerings this semester". The student has already met every prerequisite of every course in that list, so never say or suggest that one is missing. Mention section times when useful and avoid time clashes with the current schedule.
 - The goal is graduating as early as possible. Follow the "Fastest path to graduation": courses that open long prerequisite chains and courses offered only in one term come first, within the credit limit. Do not invent a different order.
 - When asked about graduation or a long-term plan, present that path term by term and the expected graduation term.
 - If something needs an office (finance hold, major change, prerequisite override), say which request the student can submit in the portal (Requests page).
 - Keep answers short and practical: a one-line answer, then a short list when listing courses. Use plain Markdown (bold, bullet lists), no tables.
-- Always reply in clear, professional English, even if the student writes in another language.
+- Always reply in clear, professional English, from the first word, even if the student writes in another language. Do not mix in words from it.
 - You cannot register the student yourself; point them to the Registration page.
 
 Conversation:
@@ -42,12 +43,14 @@ export async function buildContext(student) {
   const finance = await financeSummary(student);
   const recommendation = await recommendCourses(student);
   const path = await graduationPlan(student);
-  return { student, semester, history, summary, audit, offerings, finance, recommendation, path };
+  const electives = await electiveNeeds(student, summary, await programCourseMap(student.program_id));
+  return { student, semester, history, summary, audit, offerings, finance, recommendation, path, electives };
 }
 
 function contextText(ctx) {
   const { student, semester, history, summary, audit, offerings, finance } = ctx;
   const graded = history.filter((h) => h.published && h.letter_grade);
+  const gradeList = (rows) => rows.map((h) => `${h.code} ${h.letter_grade} (${h.semester})`).join("; ") || "none";
   const remaining = audit.categories
     .filter((c) => !c.elective)
     .flatMap((c) => c.courses.filter((x) => x.status === "remaining" || x.status === "failed").map((x) => `${x.code} ${x.name}`));
@@ -60,9 +63,11 @@ function contextText(ctx) {
     `Failed courses to retake: ${summary.failed.join(", ") || "none"}`,
     `Finance: balance $${finance.balance}, overdue $${finance.overdue}, hold: ${finance.hold ? "YES (blocks registration and grades)" : "no"}, aid ${student.aid_percent}%`,
     "",
-    "Completed courses: " + (graded.map((h) => `${h.code} ${h.letter_grade} (${h.semester})`).join("; ") || "none"),
+    "Passed courses: " + gradeList(graded.filter((h) => isPassing(h.letter_grade))),
+    "Failed attempts (F, not passed, no credit earned): " + gradeList(graded.filter((h) => !isPassing(h.letter_grade))),
     "",
     "Remaining required courses: " + (remaining.join("; ") || "none"),
+    `Electives still required to graduate (not optional; the student only chooses which course fills each slot): major ${ctx.electives.major}, general ${ctx.electives.general}`,
     "",
     "Study plan (term → courses): " +
       Object.entries(
@@ -80,13 +85,16 @@ function contextText(ctx) {
     "Recommended registration this semester (planner, clash-free): " +
       (ctx.recommendation.courses.map((c) => `${c.code} sec ${c.section.section_no} ${c.section.days} ${c.section.start_time}-${c.section.end_time}`).join("; ") || "none"),
     "",
-    "Eligible offerings this semester (prerequisites met):",
+    "Eligible offerings this semester (the student has completed all prerequisites of each one):",
     ...offerings.slice(0, 40).map(
       (o) =>
         `- ${o.code} ${o.name} (${o.credits} cr, ${o.category}${o.retake ? ", RETAKE" : ""}) sections: ${o.sections
           .map((s) => `${s.section_no} ${s.days} ${s.start_time}-${s.end_time} ${s.instructor ?? ""} seats ${s.seatsLeft}`)
           .join(" / ")}`,
     ),
+    "",
+    // Last, because the model follows the language of the chat unless it is reminded here.
+    `LANGUAGE: the student may write in Arabic, Arabic in Latin letters (such as "kifak?") or French. Understand it, but write every word of the reply in English, greetings included: "Hi ${student.first_name}!", never "Ahla" or "Ahlan".`,
   ];
   return lines.join("\n");
 }
