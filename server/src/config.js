@@ -30,7 +30,9 @@ export const config = {
   sessionHours: 8,
   // Deadlines and due dates are calendar days on the university's clock.
   timeZone: process.env.TIME_ZONE || "Asia/Beirut",
+  // One of the two enables the AI advisor: Claude directly, or any model through OpenRouter.
   anthropicKey: process.env.ANTHROPIC_API_KEY || "",
-  advisorModel: process.env.ADVISOR_MODEL || "claude-opus-5-5",
+  openrouterKey: process.env.OPENROUTER_API_KEY || "",
+  advisorModel: process.env.ADVISOR_MODEL || (process.env.ANTHROPIC_API_KEY ? "claude-opus-5-5" : "anthropic/claude-haiku-5.5"),
   clientDist: path.resolve(here, "../../client/dist"),
 };

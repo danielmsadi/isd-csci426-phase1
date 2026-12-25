@@ -6,7 +6,7 @@ import { today } from "../lib/http.js";
 import { graduationPlan } from "../lib/planner.js";
 
 const client = config.anthropicKey ? new Anthropic({ apiKey: config.anthropicKey }) : null;
-export const aiEnabled = () => Boolean(client);
+export const aiEnabled = () => Boolean(client || config.openrouterKey);
 
 const INSTRUCTIONS = `You are the academic advisor inside a university student portal.
 You help one student plan courses, understand degree progress, GPA, prerequisites, registration rules and tuition.
@@ -165,30 +165,58 @@ export function rulesReply(ctx, message) {
   return out.join("\n\n");
 }
 
+const DECLINED = "I can't help with that one. Ask me about your courses, degree progress or registration.";
+
+/** Claude through Anthropic's API. Returns the reply text, or "" when there is none. */
+async function askClaude(context, messages) {
+  const response = await client.beta.messages.create({
+    model: config.advisorModel,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low" },
+    system: [
+      { type: "text", text: INSTRUCTIONS, cache_control: { type: "ephemeral" } },
+      { type: "text", text: context },
+    ],
+    messages,
+  });
+  if (response.stop_reason === "refusal") return DECLINED;
+  return response.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+}
+
+/** Any model through OpenRouter (https://openrouter.ai), chosen with ADVISOR_MODEL. */
+async function askOpenRouter(context, messages) {
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.openrouterKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(60_000),
+    body: JSON.stringify({
+      model: config.advisorModel,
+      max_tokens: 4000,
+      reasoning: { effort: "low", exclude: true },
+      // Student records are sent, so only use providers that do not store user data.
+      provider: { data_collection: "deny" },
+      messages: [{ role: "system", content: `${INSTRUCTIONS}\n\n${context}` }, ...messages],
+    }),
+  });
+  const data = await response.json().catch(() => null);
+  const choice = data?.choices?.[0];
+  const error = data?.error || choice?.error;
+  if (!response.ok || error) throw new Error(`OpenRouter ${error?.code ?? response.status}: ${error?.message ?? "no details"}`);
+  const { prompt_tokens: input, completion_tokens: output, cost } = data?.usage ?? {};
+  console.log(`[advisor] ${data?.model} in=${input} out=${output} cost=$${cost}`);
+  if (choice?.finish_reason === "content_filter") return DECLINED;
+  return (choice?.message?.content ?? "").trim();
+}
+
 export async function advisorReply(student, history, message) {
   const ctx = await buildContext(student);
-  if (!client) return { content: rulesReply(ctx, message), source: "rules" };
+  if (!aiEnabled()) return { content: rulesReply(ctx, message), source: "rules" };
   try {
-    const response = await client.beta.messages.create({
-      model: config.advisorModel,
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low" },
-      system: [
-        { type: "text", text: INSTRUCTIONS, cache_control: { type: "ephemeral" } },
-        { type: "text", text: contextText(ctx) },
-      ],
-      messages: [
-        ...history.slice(-20).map((m) => ({ role: m.role, content: m.content })),
-        { role: "user", content: message },
-      ],
-    });
-    if (response.stop_reason === "refusal") {
-      return { content: "I can't help with that one. Ask me about your courses, degree progress or registration.", source: "claude" };
-    }
-    const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-    return { content: text || rulesReply(ctx, message), source: text ? "claude" : "rules" };
+    const messages = [...history.slice(-20).map((m) => ({ role: m.role, content: m.content })), { role: "user", content: message }];
+    const text = await (client ? askClaude : askOpenRouter)(contextText(ctx), messages);
+    return text ? { content: text, source: "ai" } : { content: rulesReply(ctx, message), source: "rules" };
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError) console.error("[advisor] Invalid ANTHROPIC_API_KEY");
     else if (error instanceof Anthropic.RateLimitError) console.error("[advisor] Rate limited");
