@@ -1,0 +1,20 @@
+# Used by "setup.sh --shared": the server already runs other systems and its own
+# web server. Caddy is left out, the API is reachable only from the server itself,
+# and limits keep this project from slowing the others down.
+services:
+  db:
+    mem_limit: 512m
+    cpus: 1
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+  api:
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-4100}:4000"
+    mem_limit: 512m
+    cpus: 1
+    logging: *logging
+
+  caddy:
+    profiles: ["own-web-server"]

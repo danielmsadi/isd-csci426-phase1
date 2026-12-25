@@ -117,6 +117,8 @@ npm run backup     # write every table to a dated JSON file in server/data/backu
 
    It asks for the domain, an optional Claude API key, and the administrator and demo student passwords, then loads the demo data. Passwords and keys stay on the server.
 
+On a server that already runs other systems, use `sudo bash deploy/setup.sh --shared`. It installs nothing on the server and leaves the existing web server alone: only this project's containers start, on `127.0.0.1:4100`, and the script prints the site entry to add to the existing web server.
+
 To update later: `git pull && sudo bash deploy/setup.sh` (the data is kept). To start the demo data again from zero: `sudo bash deploy/setup.sh --reload-demo`. Backup: `cd deploy && sudo docker compose exec -T db pg_dump -U liu university > ~/backup.sql`.
 
 `render.yaml` is an alternative that runs the same backend on Render.
