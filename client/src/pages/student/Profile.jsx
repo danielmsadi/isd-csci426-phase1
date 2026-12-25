@@ -47,7 +47,7 @@ function View({ s, setData }) {
   };
 
   const studies = [["Student ID", s.student_no], ["Program", s.program_name], ["School", s.school_name], ["Campus", s.campus], ["Admitted", s.admission_semester], ["Financial aid", `${s.aid_percent}%`]];
-  const personal = [["University email", s.email], ["Date of birth", date(s.date_of_birth)], ["Gender", s.gender], ["Nationality", s.nationality], ["Level", s.level], ["Status", s.status]];
+  const personal = [["University email", s.email], ["Date of birth", date(s.date_of_birth)], ["Gender", s.gender], ["Nationality", s.nationality], ["Level", capital(s.level)], ["Status", capital(s.status)]];
 
   return (
     <div className="stack-lg">
@@ -89,6 +89,8 @@ function View({ s, setData }) {
     </div>
   );
 }
+
+const capital = (text = "") => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Facts = ({ items }) => (
   <dl className="fact-list">

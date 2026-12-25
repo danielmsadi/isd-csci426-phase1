@@ -36,7 +36,7 @@ export default function WeekCalendar({ items }) {
                 title={`${it.code} ${it.name} · ${time(it.start_time)}–${time(it.end_time)}`}
               >
                 <strong>{it.name}</strong>
-                <span>{time(it.start_time)}{it.room ? ` · ${it.room}` : ""}</span>
+                <span>{time(it.start_time)}{it.room && <span className="cal-room"> · {it.room}</span>}</span>
               </div>
             ))}
           </div>
