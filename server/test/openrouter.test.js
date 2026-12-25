@@ -37,6 +37,13 @@ describe("advisor through OpenRouter", () => {
     assert.match(sent.body.messages[0].content.split("\n").at(-1), /every word of the reply in English/);
   });
 
+  it("keeps failed courses apart and marks electives as required", async () => {
+    const record = sent.body.messages[0].content;
+    assert.doesNotMatch(record.match(/^Passed courses: .*$/m)[0], / F \(/);
+    assert.match(record, /^Failed attempts .*: MATH375 F \(/m);
+    assert.match(record, /^Electives still required to graduate .*: major [1-9]/m);
+  });
+
   it("falls back to the rules when OpenRouter fails", async () => {
     answer = { status: 402, body: { error: { code: 402, message: "Insufficient credits" } } };
     const reply = await advisorReply(student, [], "What is my GPA?");
