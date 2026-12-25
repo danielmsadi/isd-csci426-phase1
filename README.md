@@ -6,8 +6,8 @@ A full-stack web application that automates a university's daily work. Visitors 
 
 | | |
 |---|---|
-| **Website (GitHub Pages)** | https://danielmsadi.github.io/isd-csci426-phase1/ |
-| **API (Ubuntu server)** | https://liu.961scale.com/api/health |
+| **Website** | https://liu.961scale.com |
+| **Website (GitHub Pages copy)** | https://danielmsadi.github.io/isd-csci426-phase1/ |
 | **Source code** | https://github.com/danielmsadi/isd-csci426-phase1 |
 
 ![AI advisor](docs/screenshots/ai-advisor.png)
