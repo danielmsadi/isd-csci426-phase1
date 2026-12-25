@@ -34,6 +34,7 @@ describe("advisor through OpenRouter", () => {
     assert.equal(sent.body.provider.data_collection, "deny");
     assert.deepEqual(sent.body.messages.map((m) => m.role), ["system", "user", "assistant", "user"]);
     assert.ok(!sent.options.body.includes("sk-or-test"));
+    assert.match(sent.body.messages[0].content.split("\n").at(-1), /every word of the reply in English/);
   });
 
   it("falls back to the rules when OpenRouter fails", async () => {
