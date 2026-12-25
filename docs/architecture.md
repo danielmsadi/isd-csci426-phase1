@@ -6,13 +6,13 @@
 ┌──────────────────────┐  /api (JSON, cookie or Bearer)  ┌──────────────────────────┐      ┌──────────────┐
 │  client/  (React 19) │ ───────────────────────────────▶ │  server/  (Express 5)    │ ───▶ │  PostgreSQL  │
 │  Vite · React Router │                                  │  routes → lib → db       │      └──────────────┘
-│  GitHub Pages        │ ◀─────────────────────────────── │  Render (Node.js)        │ ───▶ Claude API (optional)
+│  GitHub Pages        │ ◀─────────────────────────────── │  Ubuntu server (Node.js) │ ───▶ Claude API (optional)
 └──────────────────────┘                                  └──────────────────────────┘ ───▶ SMTP email (optional)
 ```
 
-- **client/** is a single-page app. In development Vite runs on port 5173 and proxies `/api` to the API on port 4000. Online it is published on **GitHub Pages** (`.github/workflows/pages.yml`) and calls the API on Render through `VITE_API_URL`; the session token is then sent as a `Bearer` header. Express can also serve the built site itself, so the whole system can run as one Node process.
+- **client/** is a single-page app. In development Vite runs on port 5173 and proxies `/api` to the API on port 4000. Online it is published on **GitHub Pages** (`.github/workflows/pages.yml`) and calls the API on the Ubuntu server through `VITE_API_URL`; the session token is then sent as a `Bearer` header. Express can also serve the built site itself, so the whole system can run as one Node process.
 - **server/** is a REST API. Each route file only reads the request, calls the business rules in `src/lib`, and returns JSON. All rules (prerequisites, time clashes, credit limits, holds, GPA, tuition, installments, penalties) live in the server, never in the browser.
-- **Database**: PostgreSQL. `server/src/db/index.js` connects with `pg` when `DATABASE_URL` is set (Render's database, or PostgreSQL installed on your PC), otherwise it starts PGlite, the PostgreSQL engine embedded in Node, so a fresh clone runs with nothing to install. The schema (tables, foreign keys, CHECK constraints, indexes and one PL/pgSQL trigger) is in `server/src/db/schema.sql` and is applied at every start (all statements are idempotent).
+- **Database**: PostgreSQL. `server/src/db/index.js` connects with `pg` when `DATABASE_URL` is set (the server's PostgreSQL container, or PostgreSQL installed on your PC), otherwise it starts PGlite, the PostgreSQL engine embedded in Node, so a fresh clone runs with nothing to install. The schema (tables, foreign keys, CHECK constraints, indexes and one PL/pgSQL trigger) is in `server/src/db/schema.sql` and is applied at every start (all statements are idempotent).
 
 ## Folder map
 
@@ -112,7 +112,11 @@ Conversation history is stored in `advisor_messages`, so a student can come back
 - Changing or resetting a password signs out every other session; suspending a student ends their access immediately.
 - The first administrator is created on a one-time `/setup` page that locks itself once an administrator exists.
 - Every grade change, publication, payment, request decision, account change and course drop is written to `audit_log` and shown in **Settings → Activity log**.
-- `npm run backup` writes every table to a dated JSON file without stopping the site (on Render, the provider's database backups and `pg_dump` also apply).
+- `npm run backup` writes every table to a dated JSON file without stopping the site (on the server, `pg_dump` gives a full SQL copy).
+
+## Deployment
+
+`deploy/docker-compose.yml` runs PostgreSQL, the API and Caddy on one Ubuntu server. Only Caddy is reachable from the internet (ports 80 and 443); it handles HTTPS and forwards requests to the API. The database is reachable only from the API. `deploy/setup.sh` generates the database password and `JWT_SECRET` into `deploy/.env`, which stays on the server. In production the demo loader refuses to run with its public default passwords.
 
 ## Email notifications
 

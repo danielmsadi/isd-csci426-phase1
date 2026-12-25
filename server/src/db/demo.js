@@ -7,6 +7,10 @@
  * university enters its own data.
  *
  *   npm run demo
+ *
+ * The default passwords below are public (they are in the README), so an online
+ * server must set DEMO_ADMIN_PASSWORD and DEMO_STUDENT_PASSWORD. With ADMIN_EMAIL
+ * and ADMIN_PASSWORD, your own administrator account is added too.
  */
 import bcrypt from "bcryptjs";
 import { db, run, one, all, resetDatabase, transaction } from "./index.js";
@@ -14,7 +18,13 @@ import { letterFor, totalScore } from "../lib/grades.js";
 import { semesterStatement } from "../lib/finance.js";
 import { getStudent } from "../lib/academic.js";
 import { loadCatalog } from "./catalog.js";
+import { config } from "../config.js";
+import { createAdmin } from "./setup.js";
 
+const { DEMO_ADMIN_PASSWORD, DEMO_STUDENT_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+if (config.isProduction && !(DEMO_ADMIN_PASSWORD && DEMO_STUDENT_PASSWORD)) {
+  throw new Error("Set DEMO_ADMIN_PASSWORD and DEMO_STUDENT_PASSWORD: the default demo passwords are public. Nothing was changed.");
+}
 
 // ── deterministic random ──
 let seed = 426;
@@ -140,8 +150,8 @@ await transaction(async () => {
   const currentSections = async (code) => (await all("SELECT id FROM sections WHERE semester_id = ? AND course_code = ?", currentId, code)).map((r) => r.id);
 
   // ── users ──
-  const adminHash = bcrypt.hashSync("Admin@1234", 10);
-  const studentHash = bcrypt.hashSync("Student@1234", 10);
+  const adminHash = bcrypt.hashSync(DEMO_ADMIN_PASSWORD || "Admin@1234", 10);
+  const studentHash = bcrypt.hashSync(DEMO_STUDENT_PASSWORD || "Student@1234", 10);
   await run("INSERT INTO users (email, password_hash, role, first_name, last_name, phone) VALUES ('admin@liu.edu.lb', ?, 'admin', 'Registrar', 'Office', '+961 1 706881')", adminHash);
   await run("INSERT INTO users (email, password_hash, role, first_name, last_name, phone) VALUES ('finance@liu.edu.lb', ?, 'admin', 'Finance', 'Office', '+961 1 706882')", adminHash);
 
@@ -291,11 +301,29 @@ await transaction(async () => {
   await announce("Library extended hours", "During the final exam period, the library stays open until midnight.", "students", 1);
 });
 
+if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+  const email = ADMIN_EMAIL.trim().toLowerCase();
+  // Using one of the sample addresses takes that account over.
+  const taken = await one("SELECT id, role FROM users WHERE email = ?", email);
+  if (!taken) {
+    await createAdmin({ email, password: ADMIN_PASSWORD, firstName: "System", lastName: "Administrator" });
+  } else if (taken.role === "admin") {
+    await run("UPDATE users SET password_hash = ? WHERE id = ?", await bcrypt.hash(ADMIN_PASSWORD, 10), taken.id);
+  } else {
+    throw new Error(`${email} belongs to a demo student. Use another ADMIN_EMAIL.`);
+  }
+  console.log(`Your administrator account: ${email}`);
+}
+
 const counts = await one(
   `SELECT (SELECT COUNT(*) FROM programs) AS programs, (SELECT COUNT(*) FROM courses) AS courses,
           (SELECT COUNT(*) FROM students) AS students, (SELECT COUNT(*) FROM sections) AS sections,
           (SELECT COUNT(*) FROM enrollments) AS enrollments, (SELECT COUNT(*) FROM payments) AS payments`,
 );
 console.log("Demo data loaded:", counts);
-console.log("Demo logins → admin@liu.edu.lb / Admin@1234 · student@liu.edu.lb / Student@1234 · maya@liu.edu.lb / Student@1234");
+if (DEMO_ADMIN_PASSWORD || DEMO_STUDENT_PASSWORD) {
+  console.log("Demo accounts → admin@liu.edu.lb · student@liu.edu.lb · maya@liu.edu.lb (with the passwords you set)");
+} else {
+  console.log("Demo logins → admin@liu.edu.lb / Admin@1234 · student@liu.edu.lb / Student@1234 · maya@liu.edu.lb / Student@1234");
+}
 if (process.argv[1]?.endsWith("demo.js")) await db.close();

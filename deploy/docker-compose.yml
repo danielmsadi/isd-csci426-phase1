@@ -1,0 +1,64 @@
+# The whole backend on one server: PostgreSQL, the API, and Caddy for HTTPS.
+# Started by deploy/setup.sh, which writes the settings to deploy/.env.
+name: liu-portal
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: liu
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run deploy/setup.sh first}
+      POSTGRES_DB: university
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U liu -d university -h 127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://liu:${DB_PASSWORD}@db:5432/university
+      DATABASE_SSL: "false" # same private Docker network
+      JWT_SECRET: ${JWT_SECRET:?run deploy/setup.sh first}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      SITE_URL: ${SITE_URL}
+      TIME_ZONE: Asia/Beirut
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?run deploy/setup.sh first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # HTTPS certificates
+
+volumes:
+  db-data:
+  caddy-data:
