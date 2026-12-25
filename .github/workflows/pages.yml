@@ -31,7 +31,7 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
-          VITE_API_URL: ${{ vars.API_URL || 'https://liu-portal.onrender.com' }}
+          VITE_API_URL: ${{ vars.API_URL || 'https://liu.961scale.com' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: client/dist

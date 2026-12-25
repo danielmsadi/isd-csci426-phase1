@@ -7,7 +7,7 @@ A full-stack web application that automates a university's daily work. Visitors 
 | | |
 |---|---|
 | **Website (GitHub Pages)** | https://danielmsadi.github.io/isd-csci426-phase1/ |
-| **API (Render)** | https://liu-portal.onrender.com/api/health |
+| **API (Ubuntu server)** | https://liu.961scale.com/api/health |
 | **Source code** | https://github.com/danielmsadi/isd-csci426-phase1 |
 
 ![AI advisor](docs/screenshots/ai-advisor.png)
@@ -24,7 +24,7 @@ A full-stack web application that automates a university's daily work. Visitors 
 | Validation and error handling | zod schemas with field-by-field messages, database constraints, and one error handler that answers 400/401/403/404/409 with clear messages |
 | Bonus: email notifications | `server/src/services/mail.js`: application received, admission decision, request decision, grade published, payment received |
 | Bonus: admin and user dashboards | `/admin` and `/student` |
-| Deployment | Frontend on **GitHub Pages** (`.github/workflows/pages.yml`), backend and database on **Render** (`render.yaml`) |
+| Deployment | Frontend on **GitHub Pages** (`.github/workflows/pages.yml`), backend and PostgreSQL on an **Ubuntu server (Oracle Cloud)** with Docker and HTTPS (`deploy/`) |
 | Version control | Git history on GitHub, with tests running on every push (`.github/workflows/tests.yml`) |
 
 ## Tech stack
@@ -36,7 +36,7 @@ A full-stack web application that automates a university's daily work. Visitors 
 | Database | PostgreSQL through `pg`. With no database configured, PGlite (PostgreSQL embedded in Node) runs instead, so nothing needs to be installed |
 | Email | nodemailer (any SMTP server, for example Gmail) |
 | AI | Claude API through `@anthropic-ai/sdk` (optional, with a rules-based fallback) |
-| Tests | `node:test` + supertest (25 tests) |
+| Tests | `node:test` + supertest (27 tests) |
 
 ## Setup
 
@@ -66,7 +66,7 @@ Without `DATABASE_URL`, the data is kept in `server/data/pgdata` by the embedded
 npm run demo       # WIPES the database and loads sample students, sections, grades and payments
 ```
 
-Logins: `admin@liu.edu.lb` / `Admin@1234`, `student@liu.edu.lb` / `Student@1234`, `maya@liu.edu.lb` / `Student@1234` (a student with a financial hold).
+Logins: `admin@liu.edu.lb` / `Admin@1234`, `student@liu.edu.lb` / `Student@1234`, `maya@liu.edu.lb` / `Student@1234` (a student with a financial hold). These are for your own computer only: an online server gets its own passwords (see Deployment).
 
 **Optional settings** in `server/.env` (see `.env.example`): `ANTHROPIC_API_KEY` for the Claude-powered advisor, and `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` to really send emails. Without SMTP settings, emails are printed in the server console.
 
@@ -101,17 +101,30 @@ npm run backup     # write every table to a dated JSON file in server/data/backu
 
 ## Deployment
 
-**Backend and database on Render**
-1. Sign in to https://render.com with GitHub and choose **New → Blueprint**, then pick this repository.
-2. Render reads `render.yaml` and creates the `liu-portal` web service (free) and the `liu-db` PostgreSQL database (free). `JWT_SECRET` is generated automatically.
-3. When it is live, open `https://liu-portal.onrender.com/setup` once to create the administrator. For demo data online, copy the database's **External Database URL** from Render and run on your PC: `DATABASE_URL=<that url> DATABASE_SSL=true npm run demo` (in PowerShell: `$env:DATABASE_URL="<that url>"; $env:DATABASE_SSL="true"; npm run demo`).
+**Backend and database on an Ubuntu server** (for example Oracle Cloud's free server, ARM or AMD)
+
+`deploy/` runs three containers: PostgreSQL, the API, and Caddy, which gets the HTTPS certificate by itself.
+
+1. In the domain's DNS settings, add an **A record** (for example `liu`) that points to the server's public IP address.
+2. In Oracle Cloud, open the instance's subnet → **Security List** → **Add Ingress Rules**: source `0.0.0.0/0`, protocol TCP, destination ports `80,443`.
+3. On the server:
+
+   ```bash
+   git clone https://github.com/danielmsadi/isd-csci426-phase1.git
+   cd isd-csci426-phase1
+   sudo bash deploy/setup.sh
+   ```
+
+   It asks for the domain, an optional Claude API key, and the administrator and demo student passwords, then loads the demo data. Passwords and keys stay on the server.
+
+To update later: `git pull && sudo bash deploy/setup.sh` (the data is kept). To start the demo data again from zero: `sudo bash deploy/setup.sh --reload-demo`. Backup: `cd deploy && sudo docker compose exec -T db pg_dump -U liu university > ~/backup.sql`.
+
+`render.yaml` is an alternative that runs the same backend on Render.
 
 **Frontend on GitHub Pages**
 1. In the repository, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-2. If Render gave the service a different address, add it under **Settings → Secrets and variables → Actions → Variables** as `API_URL`.
+2. Under **Settings → Secrets and variables → Actions → Variables**, set `API_URL` if the backend's address is not `https://liu.961scale.com`.
 3. Every push to `main` builds the site and publishes it at `https://danielmsadi.github.io/isd-csci426-phase1/`.
-
-Notes: a free Render service sleeps after 15 minutes without visits, so the first request can take about a minute. Render's free PostgreSQL database expires after 30 days, but you can create a new one from the same Blueprint.
 
 ## More documentation
 
