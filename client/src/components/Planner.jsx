@@ -1,25 +1,23 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { CalendarCheck2, CheckCircle2, GraduationCap, ListChecks, Sparkles } from "lucide-react";
+import { CheckCircle2, ListChecks } from "lucide-react";
 import { api } from "../lib/api";
 import { useApi } from "../lib/useApi";
-import { Alert, Badge, Button, Card, Load } from "./ui";
-import { slot } from "../lib/format";
+import { Alert, Badge, Button, Card, Empty, Load, useToast } from "./ui";
+import { plural, slot } from "../lib/format";
 
 /** This semester's suggested registration: exact sections, clash-free, with "Register all". */
-export function RecommendedRegistration({ onRegistered, title = "Recommended for this semester", showLink = true, compact = false }) {
+export function RecommendedRegistration({ onRegistered }) {
   const state = useApi("/student/recommendation");
+  const notify = useToast();
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(null);
 
   const registerAll = async (courses) => {
     setBusy(true);
-    setResult(null);
     try {
       const res = await api.post("/student/enrollments/batch", { sectionIds: courses.map((c) => c.section.id) });
-      setResult({ tone: "success", text: res.message });
+      notify(res.message);
     } catch (err) {
-      setResult({ tone: "danger", text: err.message });
+      notify(err.message, "danger");
     } finally {
       setBusy(false);
       state.reload();
@@ -28,55 +26,40 @@ export function RecommendedRegistration({ onRegistered, title = "Recommended for
   };
 
   return (
-    <Load state={state}>
-      {(rec) => {
-        if (!rec.semester || !rec.open) return null;
-        return (
+    <Load state={state} label="Choosing your courses…">
+      {(rec) =>
+        rec.courses.length ? (
           <Card
-            title={<span className="row-gap"><Sparkles size={18} className="gold" /> {title}</span>}
-            subtitle={compact ? `${rec.semester.name} · fastest path · clash-free` : `${rec.semester.name} · picked for the fastest graduation · clash-free · within your ${rec.maxCredits}-credit limit`}
+            title="Your best next courses"
+            subtitle="Chosen to graduate sooner, with no time clashes."
             action={
-              !compact && rec.courses.length > 0 && (
-                <Button icon={ListChecks} loading={busy} disabled={rec.hold} onClick={() => registerAll(rec.courses)}>
-                  Register all ({rec.credits} cr)
-                </Button>
-              )
-            }
-          >
-            {result && <Alert tone={result.tone}>{result.text}</Alert>}
-            {rec.hold && <Alert tone="danger">A financial hold blocks registration. Settle your balance at the finance office first.</Alert>}
-            {rec.courses.length ? (
-              <ul className="rec-list">
-                {rec.courses.map((c) => (
-                  <li key={c.code}>
-                    <div className="grow">
-                      <div className="row-gap">
-                        <span className="code">{c.code}</span>
-                        {c.retake && <Badge tone="danger">Retake</Badge>}
-                        {/elective/i.test(c.category) && <Badge tone="info">Elective</Badge>}
-                      </div>
-                      <strong>{c.name}</strong>
-                      <p className="muted small">Section {c.section.section_no} · {slot(c.section)} · {c.section.room || "Room TBA"} · {c.credits} cr</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">
-                {rec.currentCredits > 0
-                  ? `You're registered for ${rec.currentCredits} credits. Nothing else fits your schedule or limit this semester.`
-                  : "No eligible sections are open for you this semester."}
-              </p>
-            )}
-            {compact && rec.courses.length > 0 && (
-              <Button className="btn-block" icon={ListChecks} loading={busy} disabled={rec.hold} onClick={() => registerAll(rec.courses)}>
-                Register all ({rec.credits} cr)
+              <Button icon={ListChecks} loading={busy} disabled={rec.hold} onClick={() => registerAll(rec.courses)}>
+                Register all {rec.courses.length}
               </Button>
-            )}
-            {showLink && <Link to="/student/degree?tab=path" className="link-arrow">See your full path to graduation</Link>}
+            }
+            padded={false}
+          >
+            <ul className="rows">
+              {rec.courses.map((c) => (
+                <li key={c.code}>
+                  <div className="grow">
+                    <strong>{c.name}</strong>
+                    <p className="muted small">{c.code} · Section {c.section.section_no} · {slot(c.section)} · {c.section.room || "Room TBA"}</p>
+                  </div>
+                  {c.retake && <Badge tone="danger">Retake</Badge>}
+                  <span className="credits">{plural(c.credits, "credit")}</span>
+                </li>
+              ))}
+            </ul>
           </Card>
-        );
-      }}
+        ) : (
+          <Empty icon={CheckCircle2} title={rec.currentCredits > 0 ? "You're all set" : "Nothing to recommend yet"}>
+            {rec.currentCredits > 0
+              ? `You have ${rec.currentCredits} credits. Nothing else fits your schedule or credit limit this semester.`
+              : "No eligible sections are open for you this semester."}
+          </Empty>
+        )
+      }
     </Load>
   );
 }
@@ -88,57 +71,38 @@ export function GraduationPath() {
   return (
     <Load state={state} label="Planning your path…">
       {(p) => (
-        <div className="stack-lg">
-          <Card>
-            <div className="path-head">
-              <span className="path-icon"><GraduationCap size={24} /></span>
-              <div className="grow">
-                <p className="stat-label">Earliest graduation</p>
-                <p className="big-number">{p.graduation ?? (p.terms.length ? "Needs review" : "All courses done")}</p>
-                <p className="muted small">
-                  {p.terms.length
-                    ? `${p.termsLeft} term${p.termsLeft > 1 ? "s" : ""} left · ${p.remainingCredits} credits to go · built from prerequisites, the terms each course is offered and credit limits`
-                    : "You have no remaining courses in your study plan."}
-                </p>
-              </div>
-              <label className="switch">
-                <input type="checkbox" checked={summer} onChange={(e) => setSummer(e.target.checked)} />
-                <span>Include summer terms</span>
-              </label>
-            </div>
-            {p.unplaced.length > 0 && (
-              <Alert tone="warning" title="Some courses could not be scheduled">
-                {p.unplaced.map((u) => u.code).join(", ")} are not offered in any term or depend on a course outside your program. Ask the registrar.
-              </Alert>
-            )}
-          </Card>
+        <div className="stack">
+          <div className="toolbar">
+            <p className="path-goal">
+              {p.graduation ? <>You can graduate in <strong>{p.graduation}</strong></> : p.terms.length ? "Ask the registrar to review your plan" : "You have finished every course"}
+            </p>
+            <label className="switch">
+              <input type="checkbox" checked={summer} onChange={(e) => setSummer(e.target.checked)} />
+              <span>Include summer</span>
+            </label>
+          </div>
+          {p.unplaced.length > 0 && (
+            <Alert tone="warning" title="Some courses could not be scheduled">
+              Ask the registrar about {p.unplaced.map((u) => u.code).join(", ")}. They are not offered in any term, or depend on a course outside your program.
+            </Alert>
+          )}
           <div className="path-grid">
             {p.terms.map((t) => (
-              <Card key={t.name} title={<span className="row-gap">{t.current ? <CalendarCheck2 size={17} /> : null}{t.name}</span>} subtitle={`${t.credits} of ${t.maxCredits} credits${t.current ? " · this semester" : ""}`}>
-                <ul className="path-list">
+              <Card key={t.name} title={t.name} subtitle={plural(t.credits, "credit")} action={t.current && <Badge tone="brand">Now</Badge>} padded={false}>
+                <ul className="rows rows-tight">
                   {t.courses.map((c, i) => (
-                    <li key={c.code || `${c.name}-${i}`}>
-                      {c.registered ? <CheckCircle2 size={15} className="pos" /> : <span className="dot" />}
-                      <span className={c.code ? "code" : "code code-ghost"}>{c.code || "Elective"}</span>
+                    <li key={c.code || `${c.name}-${i}`} title={c.unlocks > 0 ? `Opens the way to ${plural(c.unlocks, "later course")}` : undefined}>
                       <div className="grow">
-                        <span className="small">{c.name}</span>
-                        {(c.retake || c.onlyIn || c.unlocks > 0) && (
-                          <div className="row-gap path-tags">
-                            {c.retake && <Badge tone="danger">Retake</Badge>}
-                            {c.onlyIn && <Badge tone="warning">Only {c.onlyIn}</Badge>}
-                            {c.unlocks > 0 && <Badge tone="info">Unlocks {c.unlocks}</Badge>}
-                          </div>
-                        )}
+                        <span>{c.name}</span>
+                        <p className="muted small">{c.code || "Elective"}{c.onlyIn ? ` · only in ${c.onlyIn}` : ""}</p>
                       </div>
+                      {c.registered ? <CheckCircle2 size={18} className="pos" aria-label="Registered" /> : c.retake && <Badge tone="danger">Retake</Badge>}
                     </li>
                   ))}
                 </ul>
               </Card>
             ))}
           </div>
-          <p className="muted small">
-            Courses that open long prerequisite chains, and courses offered in only one term, are placed first. The plan updates as your grades are published and as the registrar opens new sections.
-          </p>
         </div>
       )}
     </Load>

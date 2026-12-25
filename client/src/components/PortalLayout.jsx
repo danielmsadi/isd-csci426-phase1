@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  BookOpen, CalendarDays, ClipboardList, CreditCard, FileText, GraduationCap, LayoutDashboard,
-  KeyRound, LogOut, UserPlus, Megaphone, Menu, NotebookPen, Settings, Sparkles, UserRound, Users, X, Layers, Globe,
+  BookOpen, CalendarDays, ChevronsUpDown, ClipboardList, CreditCard, Globe, GraduationCap, House, KeyRound, Layers,
+  LogOut, Megaphone, Menu, NotebookPen, Settings, Sparkles, Target, UserPlus, UserRound, Users, X,
 } from "lucide-react";
 import Logo from "./Logo";
 import { Avatar, Spinner } from "./ui";
@@ -10,31 +10,31 @@ import { useAuth } from "../lib/auth";
 
 const NAV = {
   student: [
-    { title: "Overview", items: [["/student", "Dashboard", LayoutDashboard], ["/student/advisor", "AI Advisor", Sparkles]] },
-    { title: "Academics", items: [
+    { items: [["/student", "Home", House], ["/student/advisor", "AI advisor", Sparkles]] },
+    { title: "Studies", items: [
       ["/student/registration", "Registration", NotebookPen],
-      ["/student/schedule", "My schedule", CalendarDays],
-      ["/student/grades", "Grades & transcript", GraduationCap],
-      ["/student/degree", "Degree progress", BookOpen],
+      ["/student/schedule", "Schedule", CalendarDays],
+      ["/student/grades", "Grades", GraduationCap],
+      ["/student/degree", "My degree", Target],
     ] },
     { title: "Services", items: [
-      ["/student/finance", "Finance", CreditCard],
+      ["/student/finance", "Payments", CreditCard],
       ["/student/requests", "Requests", ClipboardList],
-      ["/student/profile", "Profile", UserRound],
     ] },
   ],
   admin: [
-    { title: "Overview", items: [["/admin", "Dashboard", LayoutDashboard]] },
-    { title: "Academics", items: [
-      ["/admin/students", "Students", Users],
+    { items: [["/admin", "Home", House], ["/admin/students", "Students", Users]] },
+    { title: "To review", items: [
+      ["/admin/applications", "Applications", UserPlus],
+      ["/admin/requests", "Requests", ClipboardList],
+    ] },
+    { title: "Teaching", items: [
       ["/admin/courses", "Courses", BookOpen],
       ["/admin/sections", "Sections", Layers],
       ["/admin/gradebook", "Gradebook", GraduationCap],
     ] },
-    { title: "Operations", items: [
-      ["/admin/applications", "Applications", UserPlus],
-      ["/admin/requests", "Requests", ClipboardList],
-      ["/admin/finance", "Finance", CreditCard],
+    { title: "Office", items: [
+      ["/admin/finance", "Payments", CreditCard],
       ["/admin/announcements", "Announcements", Megaphone],
       ["/admin/settings", "Settings", Settings],
     ] },
@@ -55,7 +55,6 @@ export default function PortalLayout({ role }) {
   if (user.role !== role) return <Navigate to={`/${user.role}`} replace />;
   if (user.mustChangePassword) return <Navigate to="/change-password" replace />;
 
-  const name = `${user.firstName} ${user.lastName}`;
   const signOut = async () => {
     await logout();
     navigate("/login");
@@ -65,52 +64,76 @@ export default function PortalLayout({ role }) {
     <div className={`portal ${open ? "nav-open" : ""}`}>
       <aside className="sidebar">
         <div className="sidebar-top">
-          <Logo light to={`/${role}`} subtitle={role === "admin" ? "Administration" : "Student portal"} />
+          <Logo to={`/${role}`} subtitle={role === "admin" ? "Administration" : "Student portal"} />
           <button className="icon-btn sidebar-close" onClick={() => setOpen(false)} aria-label="Close menu">
             <X size={18} />
           </button>
         </div>
         <nav aria-label="Portal">
-          {NAV[role].map((group) => (
-            <div key={group.title} className="nav-group">
-              <p>{group.title}</p>
+          {NAV[role].map((group, i) => (
+            <div key={group.title ?? i} className="nav-group">
+              {group.title && <p>{group.title}</p>}
               {group.items.map(([to, label, Icon]) => (
                 <NavLink key={to} to={to} end={to === `/${role}`}>
-                  <Icon size={18} /> {label}
-                  {label === "AI Advisor" && <span className="nav-new">AI</span>}
+                  <Icon size={19} /> {label}
                 </NavLink>
               ))}
             </div>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          <Link to="/"><Globe size={18} /> University website</Link>
-          {role === "admin" && <Link to="/change-password"><KeyRound size={18} /> Change password</Link>}
-          <button onClick={signOut}><LogOut size={18} /> Sign out</button>
-        </div>
+        <AccountMenu key={pathname} user={user} role={role} onSignOut={signOut} />
       </aside>
       <div className="scrim" onClick={() => setOpen(false)} />
 
       <div className="portal-main">
         <header className="topbar">
-          <button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Open menu">
+          <button className="icon-btn" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu />
           </button>
-          <div className="topbar-title">
-            <FileText size={16} /> {role === "admin" ? "Registrar & Finance Office" : "Student services"}
-          </div>
-          <div className="topbar-user">
-            <div className="who">
-              <strong>{name}</strong>
-              <small>{user.email}</small>
-            </div>
-            <Avatar name={name} />
-          </div>
+          <Logo to={`/${role}`} subtitle={role === "admin" ? "Administration" : "Student portal"} />
         </header>
         <main className="portal-content">
           <Outlet />
         </main>
       </div>
+    </div>
+  );
+}
+
+/** The signed-in person, with the things they need rarely: profile, password, public website and sign out. */
+function AccountMenu({ user, role, onSignOut }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => (e.type === "keydown" ? e.key === "Escape" : !ref.current?.contains(e.target)) && setOpen(false);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const name = `${user.firstName} ${user.lastName}`;
+
+  return (
+    <div className="account" ref={ref}>
+      {open && (
+        <div className="account-menu">
+          {role === "student" && <Link to="/student/profile"><UserRound size={18} /> My profile</Link>}
+          {role === "admin" && <Link to="/change-password"><KeyRound size={18} /> Change password</Link>}
+          <Link to="/"><Globe size={18} /> University website</Link>
+          <button onClick={onSignOut}><LogOut size={18} /> Sign out</button>
+        </div>
+      )}
+      <button className="account-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Account menu for ${name}`}>
+        <Avatar name={name} />
+        <span className="grow">
+          <strong>{name}</strong>
+          <small>{user.email}</small>
+        </span>
+        <ChevronsUpDown size={16} />
+      </button>
     </div>
   );
 }

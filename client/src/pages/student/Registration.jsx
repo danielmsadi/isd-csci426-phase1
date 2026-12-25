@@ -1,32 +1,30 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { CheckCircle2, Lock, Search, Sparkles, Trash2, Users } from "lucide-react";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { CheckCircle2, ChevronDown, Lock, NotebookPen, Trash2, Users } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Alert, Badge, Button, Card, Empty, Load, Modal, PageHeader, Progress, Tabs, useToast } from "../../components/ui";
-import { date, slot } from "../../lib/format";
+import { useSearch } from "../../lib/useSearch";
+import { Alert, Badge, Button, Card, Disclosure, Empty, Load, Modal, PageHeader, Paged, Progress, Tabs, useToast } from "../../components/ui";
+import { date, plural, slot, today } from "../../lib/format";
+import CourseList from "../../components/CourseList";
+import SearchBox from "../../components/SearchBox";
 import WeekCalendar from "../../components/WeekCalendar";
 import { RecommendedRegistration } from "../../components/Planner";
 
 export default function Registration() {
   const [scope, setScope] = useState("program");
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setQuery(q), 250);
-    return () => clearTimeout(t);
-  }, [q]);
-  const state = useApi(`/student/offerings?scope=${scope}&q=${encodeURIComponent(query)}`);
+  const search = useSearch();
+  const state = useApi(`/student/offerings?scope=${scope}&q=${encodeURIComponent(search.query)}`);
 
   return (
     <Load state={state} label="Loading course offerings…">
       {(d) =>
         d.semester ? (
-          <View data={d} reload={state.reload} {...{ scope, setScope, q, setQ }} />
+          <View data={d} reload={state.reload} {...{ scope, setScope, search }} />
         ) : (
           <div className="stack-lg">
             <PageHeader title="Registration" />
-            <Empty title="Registration is not open yet">The registrar has not published the next semester. You will be able to register here once it opens.</Empty>
+            <Empty title="Registration is not open yet">You will be able to register here once the registrar publishes the next semester.</Empty>
           </div>
         )
       }
@@ -34,23 +32,21 @@ export default function Registration() {
   );
 }
 
-function View({ data, reload, scope, setScope, q, setQ }) {
+function View({ data, reload, scope, setScope, search }) {
   const notify = useToast();
+  const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState(null);
   const [toDrop, setToDrop] = useState(null);
-  const [showDone, setShowDone] = useState(false);
-  const rank = (c) => (c.registered ? 0 : c.completed ? 3 : c.sections.some((s) => !s.blocked) ? 1 : 2);
-  const courses = data.courses.filter((c) => showDone || !c.completed).sort((a, b) => rank(a) - rank(b));
-  const hidden = data.courses.length - courses.length;
   const { semester, schedule, credits } = data;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date());
-  const open = semester && today >= semester.registration_start && today <= semester.registration_end;
+  const open = today() >= semester.registration_start && today() <= semester.registration_end;
+  const tab = params.get("tab") || (open ? "recommended" : "mine");
+  const enough = credits >= semester.min_credits;
 
   const register = async (section, course) => {
     setBusy(section.id);
     try {
       await api.post("/student/enrollments", { sectionId: section.id });
-      notify(`Registered in ${course.code}, section ${section.section_no}.`);
+      notify(`Registered in ${course.name}, section ${section.section_no}.`);
       reload();
     } catch (err) {
       notify(err.message, "danger");
@@ -73,94 +69,43 @@ function View({ data, reload, scope, setScope, q, setQ }) {
   return (
     <div className="stack-lg">
       <PageHeader
-        eyebrow={semester?.name}
-        title="Course registration"
-        description={`Registration ${open ? "is open until" : "closed on"} ${date(semester?.registration_end)}. Drop with a full refund until ${date(semester?.drop_deadline)}.`}
-        actions={<Link to="/student/advisor" className="btn btn-soft"><Sparkles size={16} /> Ask the advisor</Link>}
+        title="Registration"
+        description={open ? `${semester.name} · open until ${date(semester.registration_end)}` : today() < semester.registration_start ? `${semester.name} · opens ${date(semester.registration_start)}` : `${semester.name} · closed on ${date(semester.registration_end)}`}
       />
-      {data.hold && <Alert tone="danger" title="Registration is blocked">You have an overdue balance. Visit the Finance page or the finance office.</Alert>}
-      <RecommendedRegistration key={data.credits} onRegistered={reload} />
+      {data.hold && <Alert tone="danger" title="Registration is blocked" action={<Link className="btn btn-sm btn-danger" to="/student/finance">See my balance</Link>}>You have an overdue balance.</Alert>}
 
-      <div className="grid-main">
-        <div className="stack">
-          <div className="toolbar">
-            <Tabs value={scope} onChange={setScope} tabs={[{ value: "program", label: "My program" }, { value: "all", label: "All courses" }]} />
-            <div className="search">
-              <Search size={16} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search code or title" aria-label="Search courses" />
-            </div>
-          </div>
-          <label className="switch small">
-            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
-            <span>Show courses I already passed{hidden ? ` (${hidden} hidden)` : ""}</span>
-          </label>
-          {courses.length === 0 && <Empty title="No offerings match">Try a different search.</Empty>}
-          {courses.map((course) => (
-            <article key={course.code} className={`offering ${course.registered ? "is-registered" : ""}`}>
-              <header>
-                <div>
-                  <div className="row-gap">
-                    <span className="code">{course.code}</span>
-                    <Badge tone={/elective/i.test(course.category) ? "info" : course.category === "Outside your program" ? "warning" : "neutral"}>{course.category}</Badge>
-                    {course.completed && <Badge tone="success">Completed</Badge>}
-                    {course.registered && <Badge tone="brand">Registered</Badge>}
-                  </div>
-                  <h3>{course.name}</h3>
-                </div>
-                <span className="credits">{course.credits} cr</span>
-              </header>
-              {!course.completed && (
-                <div className="sections">
-                  {course.sections.map((s) => (
-                    <div key={s.id} className="section-row">
-                      <span className="sec-no">Sec {s.section_no}</span>
-                      <span className="sec-time">{slot(s)}</span>
-                      <span className="muted small hide-sm grow">{s.instructor}</span>
-                      <span className="muted small hide-sm">{s.room}</span>
-                      <span className={`seats ${s.seatsLeft <= 5 ? "low" : ""}`}><Users size={14} /> {s.seatsLeft}</span>
-                      {course.registered ? (
-                        <CheckCircle2 size={18} className="ok" />
-                      ) : s.blocked ? (
-                        <span className="blocked" title={s.blocked}><Lock size={14} /> <span>{s.blocked}</span></span>
-                      ) : (
-                        <Button size="sm" loading={busy === s.id} onClick={() => register(s, course)}>Register</Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
-
-        <aside className="stack-lg sticky">
-          <Card title="My registration" subtitle={`${credits} of ${semester?.max_credits} credits`}>
-            <Progress value={(credits / (semester?.max_credits || 18)) * 100} tone={credits < (semester?.min_credits ?? 12) ? "warning" : "success"} />
-            {credits < (semester?.min_credits ?? 12) && <p className="small muted">Full-time status needs at least {semester?.min_credits} credits.</p>}
-            {schedule.length ? (
-              <ul className="list compact">
-                {schedule.map((c) => (
-                  <li key={c.id}>
-                    <span className="code">{c.code}</span>
-                    <div className="grow">
-                      <strong className="small">{c.name}</strong>
-                      <p className="muted small">{slot(c)}</p>
-                    </div>
-                    <button className="icon-btn danger" onClick={() => setToDrop(c)} aria-label={`Drop ${c.code}`}><Trash2 size={16} /></button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small">You have not registered any course yet.</p>
-            )}
-          </Card>
-          {schedule.length > 0 && (
-            <Card title="Week preview" padded={false}>
-              <WeekCalendar items={schedule} />
-            </Card>
-          )}
-        </aside>
+      <div className="credit-bar">
+        <strong>{credits} <span>of {semester.max_credits} credits</span></strong>
+        <Progress value={(credits / semester.max_credits) * 100} tone={enough ? "success" : "warning"} />
+        <span className={enough ? "pos" : "warn"}>{enough ? "Full-time" : `${semester.min_credits - credits} more for full-time`}</span>
       </div>
+
+      <Tabs
+        value={tab}
+        onChange={(t) => setParams({ tab: t }, { replace: true })}
+        tabs={[
+          ...(open ? [{ value: "recommended", label: "Recommended" }] : []),
+          { value: "browse", label: "All courses" },
+          { value: "mine", label: "My courses", count: schedule.length },
+        ]}
+      />
+
+      {tab === "recommended" && open && <RecommendedRegistration onRegistered={reload} />}
+      {tab === "browse" && <Browse {...{ data, scope, setScope, search, busy, register }} />}
+      {tab === "mine" && (schedule.length ? (
+        <div className="stack-lg">
+          <Card padded={false}>
+            <CourseList
+              courses={schedule}
+              detailed
+              action={(c) => <button className="icon-btn danger" onClick={() => setToDrop(c)} aria-label={`Drop ${c.name}`} title="Drop"><Trash2 size={18} /></button>}
+            />
+          </Card>
+          <Card title="Your week" padded={false}><WeekCalendar items={schedule} /></Card>
+        </div>
+      ) : (
+        <Empty icon={NotebookPen} title="No courses yet">Pick from the recommended courses, or search all courses.</Empty>
+      ))}
 
       <Modal
         open={Boolean(toDrop)}
@@ -174,9 +119,88 @@ function View({ data, reload, scope, setScope, q, setQ }) {
         }
       >
         <p>
-          You are dropping <strong>{toDrop?.code} {toDrop?.name}</strong>. Before {date(semester?.drop_deadline)}, the tuition for this course is fully refunded.
+          You are dropping <strong>{toDrop?.name}</strong> ({toDrop?.code}). You get a full refund for it until {date(semester.drop_deadline)}.
         </p>
       </Modal>
     </div>
+  );
+}
+
+/** Every course offered, in three groups: what the student can take now first, the rest folded away. */
+function Browse({ data, scope, setScope, search, busy, register }) {
+  const groups = { open: [], locked: [], done: [] };
+  for (const c of data.courses) {
+    if (c.completed) groups.done.push(c);
+    else if (c.registered || c.sections.some((s) => !s.blocked)) groups.open.push(c);
+    else groups.locked.push(c);
+  }
+  const listKey = `${scope}-${search.query}`;
+  const list = (courses) => (
+    <Paged key={listKey} rows={courses} size={10}>
+      {(rows) => rows.map((c) => <Offering key={c.code} course={c} busy={busy} register={register} />)}
+    </Paged>
+  );
+
+  return (
+    <div className="stack">
+      <div className="toolbar">
+        <SearchBox value={search.text} onChange={search.setText} placeholder="Search by course name or code" />
+        <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Which courses">
+          <option value="program">My program</option>
+          <option value="all">Whole university</option>
+        </select>
+      </div>
+      {data.courses.length === 0 && <Empty title="No courses found">Try a different search.</Empty>}
+      {groups.open.length > 0 && <Card title="You can take these" padded={false}>{list(groups.open)}</Card>}
+      {groups.locked.length > 0 && (
+        <Disclosure key={`locked-${listKey}`} className="card" title="Not available to you yet" open={groups.open.length === 0} meta={<Badge>{groups.locked.length}</Badge>}>
+          {list(groups.locked)}
+        </Disclosure>
+      )}
+      {groups.done.length > 0 && (
+        <Disclosure key={`done-${listKey}`} className="card" title="Already passed" open={!groups.open.length && !groups.locked.length} meta={<Badge>{groups.done.length}</Badge>}>
+          {list(groups.done)}
+        </Disclosure>
+      )}
+    </div>
+  );
+}
+
+function Offering({ course, busy, register }) {
+  const available = course.sections.filter((s) => !s.blocked).length;
+  const line = (
+    <>
+      <div className="grow">
+        <strong>{course.name}</strong>
+        <p className="muted small">{course.code} · {plural(course.credits, "credit")} · {course.category}</p>
+      </div>
+      {course.completed ? <Badge tone="success">Passed</Badge>
+        : course.registered ? <Badge tone="brand">Registered</Badge>
+        : available ? <span className="muted small nowrap hide-sm">{plural(available, "section")}</span>
+        : <Lock size={16} className="muted" aria-label="Not available" />}
+    </>
+  );
+  if (course.completed) return <div className="offering offering-flat">{line}</div>;
+  return (
+    <details className="offering">
+      <summary>{line}<ChevronDown size={18} className="chev" /></summary>
+      <div className="sections">
+        {course.sections.map((s) => (
+          <div key={s.id} className="section-row">
+            <div className="grow">
+              <strong>{slot(s)}</strong>
+              <p className="muted small">Section {s.section_no} · {s.instructor || "Instructor TBA"} · {s.room || "Room TBA"}</p>
+            </div>
+            <span className={`seats ${s.seatsLeft <= 5 ? "low" : ""}`}><Users size={14} /> {plural(s.seatsLeft, "seat")}</span>
+            {course.registered ? null : s.blocked ? (
+              <span className="blocked"><Lock size={14} /> {s.blocked}</span>
+            ) : (
+              <Button size="sm" loading={busy === s.id} onClick={() => register(s, course)}>Register</Button>
+            )}
+          </div>
+        ))}
+        {course.registered && <p className="section-note small"><CheckCircle2 size={15} className="pos" /> You are in this course. To change section, drop it first in My courses.</p>}
+      </div>
+    </details>
   );
 }

@@ -85,9 +85,11 @@ npm run backup     # write every table to a dated JSON file in server/data/backu
 
 **Applicant:** sees the application status and decision and gets an email when it is decided.
 
-**Student portal:** dashboard (GPA, degree progress, balance, this semester's courses), AI advisor, graduation planner, recommended clash-free registration with one-click "Register all", registration with live checks (prerequisites, time clashes, seats, credit limit, holds), timetable, transcript, degree audit, finance (installments, penalties, receipts), requests (change of major, course override, financial aid) and profile.
+Both portals follow one rule: each page opens on the one thing that matters, and the details stay folded until you ask for them.
 
-**Admin portal:** dashboard, applications (admit or reject), students (create, edit, suspend, aid, reset password), courses, sections, gradebook (draft and publish), requests, cashier payments, announcements, and settings (semesters, instructors, administrators, activity log).
+**Student portal:** home (your next step, GPA, credits, balance, courses and dates), AI advisor, registration (recommended courses with one-click "Register all", all courses with live checks for prerequisites, time clashes, seats, credit limit and holds, and dropping), week and list timetable, grades with a printable transcript, degree (graduation planner, study plan and requirements), payments (installments, penalties, receipts), requests (change of major, course override, financial aid) and profile.
+
+**Admin portal:** home (what is waiting for review, quick actions), applications (admit or reject), requests, students (create, edit, suspend, aid, reset password), courses, sections, gradebook (draft and publish), cashier payments, announcements, and settings (semesters, instructors, administrators, activity log).
 
 ## Screenshots
 

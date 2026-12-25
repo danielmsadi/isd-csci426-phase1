@@ -7,7 +7,7 @@ export const date = (iso, opts = { day: "numeric", month: "short", year: "numeri
   iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso.replace(" ", "T")).toLocaleDateString("en-GB", opts) : "—";
 
 const DAY_NAMES = { M: "Mon", T: "Tue", W: "Wed", R: "Thu", F: "Fri", S: "Sat" };
-export const days = (letters = "") => [...letters].map((d) => DAY_NAMES[d]).join(" · ");
+export const days = (letters = "") => [...letters].map((d) => DAY_NAMES[d]).join(", ");
 
 export const time = (t) => {
   if (!t) return "";
@@ -43,3 +43,15 @@ export function requestSummary(r) {
 
 export const gradeTone = (letter) =>
   !letter ? "neutral" : letter.startsWith("A") ? "success" : letter.startsWith("B") ? "info" : letter === "F" ? "danger" : "warning";
+
+/** Today's date in Lebanon, as YYYY-MM-DD, to compare with the dates the API sends. */
+export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date());
+
+export const shortDate = (iso) => date(iso, { day: "numeric", month: "short" });
+
+export const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+};
+
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

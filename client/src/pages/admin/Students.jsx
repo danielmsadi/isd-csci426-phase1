@@ -1,32 +1,27 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, UserPlus } from "lucide-react";
+import { ChevronRight, UserPlus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
-import { Alert, Avatar, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader } from "../../components/ui";
+import { useDialogParam } from "../../lib/useDialogParam";
+import { useSearch } from "../../lib/useSearch";
+import SearchBox from "../../components/SearchBox";
+import { Alert, Avatar, Badge, Button, Card, Empty, Field, Load, Modal, PageHeader, Paged } from "../../components/ui";
 
-const TONE = { active: "success", suspended: "danger", graduated: "info" };
+const TONE = { suspended: "danger", graduated: "info" };
 
 export default function Students() {
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
+  const search = useSearch();
   const [program, setProgram] = useState("");
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setQuery(q), 250);
-    return () => clearTimeout(t);
-  }, [q]);
-  const state = useApi(`/admin/students?q=${encodeURIComponent(query)}&program=${program}`);
+  const [open, setOpen] = useDialogParam();
+  const state = useApi(`/admin/students?q=${encodeURIComponent(search.query)}&program=${program}`);
   const lookups = useApi("/admin/lookups");
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Students" description="Search, create and manage student accounts." actions={<Button icon={UserPlus} onClick={() => setOpen(true)}>New student</Button>} />
+      <PageHeader title="Students" actions={<Button icon={UserPlus} onClick={() => setOpen(true)}>New student</Button>} />
       <div className="toolbar">
-        <div className="search grow">
-          <Search size={16} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, ID or email" aria-label="Search students" />
-        </div>
+        <SearchBox value={search.text} onChange={search.setText} placeholder="Search by name, ID or email" />
         <select value={program} onChange={(e) => setProgram(e.target.value)} aria-label="Program">
           <option value="">All programs</option>
           {(lookups.data?.programs || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -36,29 +31,27 @@ export default function Students() {
         <Load state={state}>
           {(rows) =>
             rows.length ? (
-              <div className="table-wrap">
-                <table className="table table-hover">
-                  <thead><tr><th>Student</th><th>ID</th><th>Program</th><th>Campus</th><th>Status</th></tr></thead>
-                  <tbody>
-                    {rows.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <Link to={`/admin/students/${s.id}`} className="person">
-                            <Avatar name={`${s.first_name} ${s.last_name}`} size={32} />
-                            <span><strong>{s.first_name} {s.last_name}</strong><small className="muted">{s.email}</small></span>
-                          </Link>
-                        </td>
-                        <td className="code">{s.student_no}</td>
-                        <td>{s.program_name}</td>
-                        <td>{s.campus}</td>
-                        <td><Badge tone={TONE[s.status]}>{s.status}</Badge></td>
-                      </tr>
+              <Paged key={`${search.query}-${program}`} rows={rows} cap={200}>
+                {(visible) => (
+                  <ul className="rows">
+                    {visible.map((s) => (
+                      <li key={s.id}>
+                        <Link to={`/admin/students/${s.id}`} className="row-link">
+                          <Avatar name={`${s.first_name} ${s.last_name}`} size={40} />
+                          <div className="grow">
+                            <strong>{s.first_name} {s.last_name}</strong>
+                            <p className="muted small">{s.student_no} · {s.program_name}</p>
+                          </div>
+                          {s.status !== "active" && <Badge tone={TONE[s.status]}>{s.status}</Badge>}
+                          <ChevronRight size={18} className="muted" />
+                        </Link>
+                      </li>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </ul>
+                )}
+              </Paged>
             ) : (
-              <Empty title="No students found" />
+              <Empty title="No students found">Try another name or program.</Empty>
             )
           }
         </Load>
