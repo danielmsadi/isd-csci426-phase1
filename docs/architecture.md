@@ -27,7 +27,7 @@ client/src
 
 server/src
   app.js               Express app (security headers, JSON, cookies, routes, errors)
-  db/                  schema.sql, index.js (connection), catalog.js (official catalog), setup.js (first install), demo.js and demo-students.js (optional sample data), data/*.json (curricula)
+  db/                  schema.sql, index.js (connection), catalog.js (official catalog), setup.js (first install), demo.js, demo-students.js and demo-instructors.js (optional sample data), data/*.json (curricula)
   middleware/auth.js   JWT (httpOnly cookie or Bearer header), role guard (RBAC)
   lib/                 academic.js (audit, eligibility, recommendations), finance.js, grades.js
   routes/              auth (login, signup), public, applicant, student, advisor, admin

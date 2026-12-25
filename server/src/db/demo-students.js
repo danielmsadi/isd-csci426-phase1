@@ -12,6 +12,7 @@
  * slots, credit limit, seats and no time clashes.
  */
 import { all, db, insertMany, one, transaction } from "./index.js";
+import { shareSections } from "./demo-instructors.js";
 import { CAMPUSES, currentSemester, missingPrerequisites, overlaps, prerequisiteMap } from "../lib/academic.js";
 import { REGISTRATION_FEE } from "../lib/finance.js";
 import { isPassing, letterFor, totalScore } from "../lib/grades.js";
@@ -394,6 +395,7 @@ export async function addDemoStudents() {
     for (const table of ["users", "sections"]) {
       await one(`SELECT setval(pg_get_serial_sequence('${table}', 'id'), (SELECT MAX(id) FROM ${table}))`);
     }
+    await shareSections();
 
     const filled = await one(
       `SELECT COUNT(*) AS sections, COUNT(*) FILTER (WHERE n = 0) AS empty, ROUND(AVG(n), 1) AS average

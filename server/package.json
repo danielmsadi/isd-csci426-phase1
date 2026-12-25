@@ -13,6 +13,7 @@
     "backup": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/db/backup.js",
     "demo": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/db/demo.js",
     "demo:students": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/db/demo-students.js",
+    "demo:instructors": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/db/demo-instructors.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
   },
   "dependencies": {

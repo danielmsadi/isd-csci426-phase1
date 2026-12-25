@@ -4,13 +4,14 @@ import { before, describe, it } from "node:test";
 process.env.DATABASE_DIR = "memory://";
 delete process.env.DATABASE_URL;
 
-let db, academic, finance, addDemoStudents, snapshot, added, existing;
+let db, academic, finance, addDemoStudents, shareSections, snapshot, added, existing;
 before(async () => {
   await import("../src/db/demo.js");
   db = await import("../src/db/index.js");
   academic = await import("../src/lib/academic.js");
   finance = await import("../src/lib/finance.js");
   ({ addDemoStudents } = await import("../src/db/demo-students.js"));
+  ({ shareSections } = await import("../src/db/demo-instructors.js"));
   existing = (await db.one("SELECT MAX(id) AS id FROM users")).id;
   // Everything that belongs to the accounts and sections that were there before.
   const lastSection = (await db.one("SELECT MAX(id) AS id FROM sections")).id;
@@ -66,6 +67,16 @@ describe("extra sample students", () => {
         for (const r of term) if (r.letter_grade && r.letter_grade !== "F") passed.add(r.code);
       }
     }
+  });
+
+  it("gives no instructor two sections at once or more than five in a semester", async () => {
+    const sections = await db.all("SELECT * FROM sections WHERE status != 'cancelled'");
+    for (const list of Map.groupBy(sections, (s) => `${s.semester_id}|${s.instructor_id}`).values()) {
+      assert.ok(list[0].instructor_id, "every section has an instructor");
+      assert.ok(list.length <= 5);
+      list.forEach((a, i) => list.slice(i + 1).forEach((b) => assert.ok(!academic.overlaps(a, b), `${a.id} and ${b.id}`)));
+    }
+    assert.deepEqual(await shareSections(), { instructorsAdded: 0, sectionsReassigned: 0 }, "a second run changes nothing");
   });
 
   it("leaves no new student with an overdue balance", async () => {
