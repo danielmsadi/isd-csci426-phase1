@@ -7,6 +7,7 @@ A full-stack web application that automates a university's daily work. Visitors 
 | | |
 |---|---|
 | **Website (GitHub Pages)** | https://danielmsadi.github.io/isd-csci426-phase1/ |
+| **API (Ubuntu server)** | https://liu.961scale.com/api/health |
 | **Source code** | https://github.com/danielmsadi/isd-csci426-phase1 |
 
 ![AI advisor](docs/screenshots/ai-advisor.png)
@@ -104,7 +105,7 @@ npm run backup     # write every table to a dated JSON file in server/data/backu
 
 `deploy/` runs three containers: PostgreSQL, the API, and Caddy, which gets the HTTPS certificate by itself.
 
-1. In the domain's DNS settings, add an **A record** (for example `api`) that points to the server's public IP address.
+1. In the domain's DNS settings, add an **A record** (for example `liu`) that points to the server's public IP address.
 2. In Oracle Cloud, open the instance's subnet → **Security List** → **Add Ingress Rules**: source `0.0.0.0/0`, protocol TCP, destination ports `80,443`.
 3. On the server:
 
@@ -122,7 +123,7 @@ To update later: `git pull && sudo bash deploy/setup.sh` (the data is kept). To 
 
 **Frontend on GitHub Pages**
 1. In the repository, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-2. Under **Settings → Secrets and variables → Actions → Variables**, set `API_URL` to the backend's address, for example `https://api.example.com`.
+2. Under **Settings → Secrets and variables → Actions → Variables**, set `API_URL` if the backend's address is not `https://liu.961scale.com`.
 3. Every push to `main` builds the site and publishes it at `https://danielmsadi.github.io/isd-csci426-phase1/`.
 
 ## More documentation
