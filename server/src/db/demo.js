@@ -20,6 +20,7 @@ import { getStudent } from "../lib/academic.js";
 import { loadCatalog } from "./catalog.js";
 import { config } from "../config.js";
 import { createAdmin } from "./setup.js";
+import { shareSections } from "./demo-instructors.js";
 
 const { DEMO_ADMIN_PASSWORD, DEMO_STUDENT_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
 if (config.isProduction && !(DEMO_ADMIN_PASSWORD && DEMO_STUDENT_PASSWORD)) {
@@ -299,6 +300,7 @@ await transaction(async () => {
   await announce("First installment due date", "The first Spring 2027 tuition installment is due on the date shown in your Finance page. A $20 penalty applies to late installments.", "students", 5);
   await announce("Career fair on the Beirut campus", "Meet more than 40 employers from tech, banking and healthcare in the main hall.", "all", 3);
   await announce("Library extended hours", "During the final exam period, the library stays open until midnight.", "students", 1);
+  await shareSections();
 });
 
 if (ADMIN_EMAIL && ADMIN_PASSWORD) {
