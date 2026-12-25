@@ -3,17 +3,25 @@
 #
 #   sudo bash deploy/setup.sh                first install, or update to the latest code
 #   sudo bash deploy/setup.sh --reload-demo  WIPES the database and loads the demo data again
+#   sudo bash deploy/setup.sh --shared       for a server that already runs other systems: installs no
+#                                            packages and starts no web server, only this project's own
+#                                            containers on a local port (remembered for later runs)
 #
 # Passwords are typed here on the server. They are never stored in the repository.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 RELOAD_DEMO=no
-case "${1:-}" in
-  "") ;;
-  --reload-demo) RELOAD_DEMO=yes ;;
-  *) echo "Unknown option: $1" >&2; exit 1 ;;
-esac
+SHARED=no
+for option in "$@"; do
+  case "$option" in
+    --reload-demo) RELOAD_DEMO=yes ;;
+    --shared) SHARED=yes ;;
+    *) echo "Unknown option: $option" >&2; exit 1 ;;
+  esac
+done
+[[ ! -f .env ]] || ! grep -q '^LOCAL_PORT=' .env || SHARED=yes
+LOCAL_PORT=4100
 
 say() { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -37,23 +45,31 @@ ask_password() { # ask_password VARIABLE "label"
 command -v apt-get >/dev/null || fail "This script is for Ubuntu."
 
 # ── 1. Docker, and swap on small servers (the build needs about 1.5 GB) ──
-if ! docker compose version >/dev/null 2>&1; then
-  say "Installing Docker"
-  apt-get update -q
-  if command -v docker >/dev/null; then
-    apt-get install -yq docker-compose-v2 || fail "Docker is installed without Compose. Install the Docker Compose plugin, then run this again."
-  else
-    apt-get install -yq docker.io docker-compose-v2
+if [[ $SHARED == yes ]]; then
+  for tool in docker curl ss openssl; do
+    command -v "$tool" >/dev/null || fail "$tool is missing. Nothing is installed on a shared server, so install it yourself first."
+  done
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing. Nothing is installed on a shared server, so install it yourself first."
+  export COMPOSE_FILE="$PWD/docker-compose.yml:$PWD/docker-compose.shared.yml"
+else
+  if ! docker compose version >/dev/null 2>&1; then
+    say "Installing Docker"
+    apt-get update -q
+    if command -v docker >/dev/null; then
+      apt-get install -yq docker-compose-v2 || fail "Docker is installed without Compose. Install the Docker Compose plugin, then run this again."
+    else
+      apt-get install -yq docker.io docker-compose-v2
+    fi
+    systemctl enable --now docker
   fi
-  systemctl enable --now docker
-fi
-for tool in curl:curl ss:iproute2 openssl:openssl; do
-  command -v "${tool%%:*}" >/dev/null || apt-get install -yq "${tool#*:}"
-done
-if (( $(awk '/MemTotal|SwapTotal/ {s += $2} END {print int(s / 1024)}' /proc/meminfo) < 2000 )) && [[ ! -e /swapfile ]]; then
-  say "Adding 2 GB of swap (this server has little memory)"
-  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
-  echo "/swapfile none swap sw 0 0" >> /etc/fstab
+  for tool in curl:curl ss:iproute2 openssl:openssl; do
+    command -v "${tool%%:*}" >/dev/null || apt-get install -yq "${tool#*:}"
+  done
+  if (( $(awk '/MemTotal|SwapTotal/ {s += $2} END {print int(s / 1024)}' /proc/meminfo) < 2000 )) && [[ ! -e /swapfile ]]; then
+    say "Adding 2 GB of swap (this server has little memory)"
+    fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+    echo "/swapfile none swap sw 0 0" >> /etc/fstab
+  fi
 fi
 
 # ── 2. Settings (first run only) ──
@@ -97,7 +113,14 @@ if ! grep -q '^ANTHROPIC_API_KEY=.' .env; then
 fi
 
 # ── 3. Checks before touching anything that is already running ──
-if [[ -z $(docker compose ps -q caddy) ]]; then
+if [[ $SHARED == yes ]]; then
+  # COMPOSE_FILE makes a plain "docker compose" in this folder use the shared settings too.
+  grep -q '^LOCAL_PORT=' .env || printf 'LOCAL_PORT=%s\nCOMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml\n' "$LOCAL_PORT" >> .env
+  LOCAL_PORT=$(sed -n 's/^LOCAL_PORT=//p' .env)
+  if [[ -z $(docker compose ps -q api) && -n $(ss -ltnH "sport = :$LOCAL_PORT") ]]; then
+    fail "Port $LOCAL_PORT is already used by something else, so nothing was started. Set another LOCAL_PORT in deploy/.env."
+  fi
+elif [[ -z $(docker compose ps -q caddy) ]]; then
   busy=$(ss -ltnpH '( sport = :80 or sport = :443 )')
   [[ -z $busy ]] || fail "Another program already uses port 80 or 443, so nothing was started:
 $busy"
@@ -112,7 +135,7 @@ fi
 
 # ── 4. Build and start the database ──
 say "Building (a few minutes the first time)"
-docker compose build --pull api
+docker compose build api
 docker compose up -d --wait db
 query() { docker compose exec -T db psql -U liu -d university -tAc "$1" </dev/null; }
 users=0
@@ -136,7 +159,7 @@ if [[ $users -eq 0 || $RELOAD_DEMO == yes ]]; then
   # The other sample staff account (finance@liu.edu.lb) gets a random password.
   DEMO_ADMIN_PASSWORD="$(openssl rand -hex 16)a1"
   export ADMIN_EMAIL ADMIN_PASSWORD DEMO_STUDENT_PASSWORD DEMO_ADMIN_PASSWORD
-  docker compose stop caddy api >/dev/null 2>&1 || true
+  docker compose stop $([[ $SHARED == yes ]] || echo caddy) api >/dev/null 2>&1 || true
   say "Loading the demo data"
   docker compose run --rm -T \
     -e ADMIN_EMAIL -e ADMIN_PASSWORD -e DEMO_STUDENT_PASSWORD -e DEMO_ADMIN_PASSWORD \
@@ -146,6 +169,13 @@ fi
 # ── 6. Start everything and wait for the certificate ──
 say "Starting"
 docker compose up -d --wait
+if [[ $SHARED == yes ]]; then
+  curl -fsS --noproxy '*' --max-time 5 "http://127.0.0.1:$LOCAL_PORT/api/health" >/dev/null || fail "The API does not answer on port $LOCAL_PORT."
+  say "Ready on this server: http://127.0.0.1:$LOCAL_PORT"
+  echo "Last step: send $DOMAIN to that address in the server's own web server. For Caddy:"
+  printf '\n%s {\n\tencode gzip\n\treverse_proxy 127.0.0.1:%s\n}\n' "$DOMAIN" "$LOCAL_PORT"
+  exit 0
+fi
 say "Waiting for HTTPS on $DOMAIN"
 for _ in $(seq 30); do
   if curl -fsS --noproxy '*' --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" >/dev/null 2>&1; then
